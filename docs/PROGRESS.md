@@ -188,26 +188,59 @@ Validate semantic correctness: type checking, scope rules, symbol table manageme
 
 ## Phase 4: Intermediate Code Generation (2.0 units)
 
-**Status:** Not started
+**Status:** Done (`src/tac.ml`; `src/main.ml` now generates and emits intermediate code as
+part of the real CLI contract - `-i` writes quadruples to stdout, default mode writes
+`<basename>.imm` next to the source). Built and tested via OCaml 4.14.1 in WSL Ubuntu on the
+`codegen` branch - all 6 `test/*.pcl` files compile to `.imm` with zero errors, and every one
+was hand-traced instruction-by-instruction against its source (not just "it produced output") -
+see `guide/TAC_WALKTHROUGH.md` for the full trace of each file plus synthetic tests for
+`new`/`dispose`/`@`/`^` and `label`/`goto` (none of the 6 canonical files use pointers at all).
+
+SPEC.md §9 only fixes the outer printf-quadruple format, explicitly deferring the actual
+opcode set to "the book and the lectures," which this repo doesn't have access to - the
+opcode mnemonics used here (`addr`, `array`, `=*`, `*=`, `par`, `begin_block`/`end_block`,
+etc.) are this project's own choice, modeled on the classic Aho/Sethi/Ullman quadruple scheme,
+**not confirmed against the actual course slides**. Flagging this the same way the `-f`/`.asm`
+CLI caveat and the `mean.pcl` PDF discrepancy were already flagged, rather than claiming false
+confidence - see `guide/TAC_WALKTHROUGH.md`'s opcode table and its top section for detail.
+
+One design question resolved while implementing, not asked of the user because it turned out
+to have a clean answer rather than an open one: whether codegen would need its own type-
+inference pass, since the AST carries no types. It doesn't, almost anywhere - arithmetic
+opcodes stay the same text regardless of int/real (a backend re-resolves this from declared
+types later), `array` addressing is symbolic (no byte-stride baked in yet), and a boolean
+expression is handled identically whether it's a branch condition or a value, based only on
+its own AST shape. The one genuine exception is `new`/`dispose`'s `sizeof`, which needs one
+targeted Symtab lookup, not a general pass. Call-site resolution (a name's by-ref/return
+signature) reuses the same Symtab-walking shape Semantic already has, just without the
+validation logic, since the input is already known-valid by this point.
+
+Deliberately deferred to Phase 6, not solved here (and, for the first two, untested as well as
+unimplemented - no test exercises them): non-local variable access from a nested procedure (no
+static/access-link mechanics at the TAC level yet), a by-reference parameter's physical
+representation (referenced as a bare name within its own unit; the indirection only matters at
+the call site), and whole-array-to-array assignment (legal per `Semantic.assignment_compatible`
+but has no TAC lowering - raises `Not_supported` rather than silently emitting something
+wrong).
 
 **Description:**
 Generate Three-Address Code (TAC) from the validated AST.
 
 **Deliverables:**
-- [ ] Design intermediate representation (TAC format)
-  - [ ] Define instruction format (op, arg1, arg2, result)
-  - [ ] Define temporary variable naming
-  - [ ] Define label naming for jumps
-- [ ] Implement TAC generation:
-  - [ ] Expressions → TAC (handle operator precedence)
-  - [ ] Assignments → TAC
-  - [ ] Control flow (if/while/goto) → labels + conditional jumps
-  - [ ] Function calls → TAC (argument evaluation, call instruction)
-  - [ ] Function/procedure definitions → TAC blocks
-  - [ ] Array access → TAC (index calculation)
-  - [ ] Pointer operations (new, dispose, dereference) → TAC
-- [ ] Generate intermediate code file (.imm)
-- [ ] Implement basic optimizations (optional, for +0.5 bonus):
+- [x] Design intermediate representation (TAC format)
+  - [x] Define instruction format (op, arg1, arg2, result)
+  - [x] Define temporary variable naming
+  - [x] Define label naming for jumps
+- [x] Implement TAC generation:
+  - [x] Expressions → TAC (handle operator precedence)
+  - [x] Assignments → TAC
+  - [x] Control flow (if/while/goto) → labels + conditional jumps
+  - [x] Function calls → TAC (argument evaluation, call instruction)
+  - [x] Function/procedure definitions → TAC blocks
+  - [x] Array access → TAC (index calculation)
+  - [x] Pointer operations (new, dispose, dereference) → TAC
+- [x] Generate intermediate code file (.imm)
+- [ ] Implement basic optimizations (optional, for +0.5 bonus) - deferred to Phase 5:
   - [ ] Constant folding
   - [ ] Dead code elimination
   - [ ] Common subexpression elimination
@@ -218,8 +251,11 @@ Generate Three-Address Code (TAC) from the validated AST.
 
 **Notes:**
 - Required TAC output format: [SPEC.md §9](SPEC.md#9-cli--build--output-requirements) (`printf`-style quadruples)
-- Temps are typically `t0, t1, t2, ...`
-- Must handle nested expressions correctly
+- Temps are typically `t0, t1, t2, ...` - reset per structural unit here (not global), so a
+  future Phase 6 stack-frame mapping has a clean per-routine sequence to work from
+- Must handle nested expressions correctly - verified via `primes.pcl`'s `(number <> limit)
+  and prime(number+1)`, confirmed to generate genuine short-circuit jumping code, not an
+  eagerly-evaluated boolean op
 
 ---
 
@@ -283,7 +319,7 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 - [ ] `-o file` — custom executable output path (default `./a.out`)
 - [ ] `-O` — optimization flag (optional, accepted even before Phase 5 exists)
 - [ ] `-f` — read source from stdin, write final code to stdout
-- [ ] `-i` — read source from stdin, write intermediate code to stdout
+- [x] `-i` — read source from stdin, write intermediate code to stdout
 - [ ] `pclc` exit code: 0 on success, non-zero on any compile failure
 - [ ] Generated executable exit code: 0 on successful run (verify: `./a.out && ./a.out` on `hello.pcl` prints the greeting twice)
 - [ ] `make` — builds `pclc`
@@ -323,14 +359,16 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## Overall Progress
 
-**Current Phase:** Phase 1-3 done, Phase 4 (Intermediate Code Generation) next
+**Current Phase:** Phase 1-4 done, Phase 6 (Final Code Generation) next (Phase 5 optimization
+is bonus-only and can wait)
 
 **Blockers:** None currently.
 
 **Next Steps:**
-1. Design the TAC (three-address code) instruction format (op, arg1, arg2, result) — not
-   specified by the course beyond the output format in SPEC.md §9; our own choice per
-   IMPLEMENTATION.md.
-2. Implement TAC generation from the now-checked AST (Phase 4).
-3. Wire `main.ml` into the actual CLI contract (SPEC.md §9) once codegen exists — it currently
-   still just parses, type-checks, and pretty-prints the AST on success.
+1. Design x86-64 codegen from the TAC (`src/codegen.ml`, currently still a placeholder) -
+   register allocation, stack frames, calling convention (Phase 6).
+2. In doing so, resolve the two addressing concerns Phase 4 deliberately deferred: non-local
+   variable access from a nested procedure, and a by-reference parameter's physical
+   representation at the call boundary (see `guide/TAC_WALKTHROUGH.md`).
+3. Finish wiring `main.ml` into the full CLI contract (SPEC.md §9) - `-f` and the `.asm` half
+   of default mode are currently clear stubs ("not implemented yet") pending Phase 6.

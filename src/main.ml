@@ -1,146 +1,80 @@
-(* Phase 2 driver: parses a file and prints the resulting AST.
-   Not the final pclc CLI (docs/SPEC.md §9) — that lands once semantic
-   analysis and codegen exist. *)
+(* pclc driver. Growing incrementally into the real CLI contract
+   (docs/SPEC.md §9) as each phase lands: parse -> semantic-check (Phase 3)
+   -> generate + emit intermediate code (Phase 4, this file's new part).
+   -f (final code to stdout) and the ".asm" half of default mode aren't
+   implemented yet - Phase 6 doesn't exist - so they're clearly stubbed
+   rather than silently skipped. -o/-O are accepted now (parsed, currently
+   unused) so the flag surface won't need to change again once Phase 6
+   does land. *)
 
-open Ast
+let report_errors label (errors : Semantic.error list) =
+  let errors = List.sort (fun a b -> compare a.Semantic.line b.Semantic.line) errors in
+  List.iter (fun (e : Semantic.error) -> Printf.eprintf "%s: line %d: %s\n" label e.line e.msg) errors
 
-let string_of_typ t =
-  let rec go = function
-    | TInteger -> "integer"
-    | TReal -> "real"
-    | TBoolean -> "boolean"
-    | TChar -> "char"
-    | TArray (None, t) -> "array of " ^ go t
-    | TArray (Some n, t) -> Printf.sprintf "array [%d] of %s" n (go t)
-    | TPointer t -> "^" ^ go t
-  in
-  go t
-
-let string_of_unop = function
-  | UPlus -> "+"
-  | UMinus -> "-"
-  | UNot -> "not"
-
-let string_of_binop = function
-  | Add -> "+" | Sub -> "-" | Mul -> "*" | Div -> "/" | DivInt -> "div" | Mod -> "mod"
-  | Or -> "or" | And -> "and"
-  | Eq -> "=" | Neq -> "<>" | Lt -> "<" | Le -> "<=" | Gt -> ">" | Ge -> ">="
-
-let rec string_of_expr = function
-  | EInt n -> string_of_int n
-  | EReal f -> string_of_float f
-  | EChar c -> Printf.sprintf "%C" c
-  | EString s -> Printf.sprintf "%S" s
-  | EBool b -> string_of_bool b
-  | ENil -> "nil"
-  | EId s -> s
-  | EResult -> "result"
-  | EIndex (l, e) -> Printf.sprintf "%s[%s]" (string_of_expr l) (string_of_expr e)
-  | EDeref e -> string_of_expr e ^ "^"
-  | EAddr e -> "@" ^ string_of_expr e
-  | ECall (f, args) ->
-      Printf.sprintf "%s(%s)" f (String.concat ", " (List.map string_of_expr args))
-  | EUnop (op, e) -> Printf.sprintf "(%s %s)" (string_of_unop op) (string_of_expr e)
-  | EBinop (op, a, b) ->
-      Printf.sprintf "(%s %s %s)" (string_of_expr a) (string_of_binop op) (string_of_expr b)
-
-let string_of_param p =
-  Printf.sprintf "%s%s : %s"
-    (if p.by_ref then "var " else "")
-    (String.concat ", " p.pnames)
-    (string_of_typ p.ptyp)
-
-let string_of_header h =
-  let params = String.concat "; " (List.map string_of_param h.hparams) in
-  match h.hret with
-  | None -> Printf.sprintf "procedure %s (%s)" h.hname params
-  | Some t -> Printf.sprintf "function %s (%s) : %s" h.hname params (string_of_typ t)
-
-let rec print_stmt indent s =
-  let pad = String.make indent ' ' in
-  match s.sdesc with
-  | SEmpty -> Printf.printf "%s<empty>\n" pad
-  | SAssign (l, e) -> Printf.printf "%s%s := %s\n" pad (string_of_expr l) (string_of_expr e)
-  | SBlock stmts ->
-      Printf.printf "%sbegin\n" pad;
-      List.iter (print_stmt (indent + 2)) stmts;
-      Printf.printf "%send\n" pad
-  | SCall (f, args) ->
-      Printf.printf "%s%s(%s)\n" pad f (String.concat ", " (List.map string_of_expr args))
-  | SIf (c, t, e) -> (
-      Printf.printf "%sif %s then\n" pad (string_of_expr c);
-      print_stmt (indent + 2) t;
-      match e with
-      | None -> ()
-      | Some s ->
-          Printf.printf "%selse\n" pad;
-          print_stmt (indent + 2) s)
-  | SWhile (c, s) ->
-      Printf.printf "%swhile %s do\n" pad (string_of_expr c);
-      print_stmt (indent + 2) s
-  | SLabel (l, s) ->
-      Printf.printf "%s%s:\n" pad l;
-      print_stmt indent s
-  | SGoto l -> Printf.printf "%sgoto %s\n" pad l
-  | SReturn -> Printf.printf "%sreturn\n" pad
-  | SNew (sz, l) -> (
-      match sz with
-      | None -> Printf.printf "%snew %s\n" pad (string_of_expr l)
-      | Some e -> Printf.printf "%snew [%s] %s\n" pad (string_of_expr e) (string_of_expr l))
-  | SDispose (arr, l) ->
-      Printf.printf "%sdispose%s %s\n" pad (if arr then " []" else "") (string_of_expr l)
-
-let rec print_local indent l =
-  let pad = String.make indent ' ' in
-  match l with
-  | LVar groups ->
-      List.iter
-        (fun g ->
-          Printf.printf "%svar %s : %s\n" pad (String.concat ", " g.vnames) (string_of_typ g.vtyp))
-        groups
-  | LLabel (_, names) -> Printf.printf "%slabel %s\n" pad (String.concat ", " names)
-  | LForward h -> Printf.printf "%sforward %s\n" pad (string_of_header h)
-  | LSub sub ->
-      Printf.printf "%s%s\n" pad (string_of_header sub.shdr);
-      print_body (indent + 2) sub.sbody
-
-and print_body indent b =
-  let pad = String.make indent ' ' in
-  List.iter (print_local indent) b.locals;
-  Printf.printf "%sbegin\n" pad;
-  List.iter (print_stmt (indent + 2)) b.block;
-  Printf.printf "%send\n" pad
-
-let print_program p =
-  Printf.printf "program %s;\n" p.pname;
-  print_body 0 p.pbody
-
-let () =
-  if Array.length Sys.argv < 2 then begin
-    prerr_endline "usage: pclc <file.pcl>";
-    exit 1
-  end;
-  let filename = Sys.argv.(1) in
-  let ic = open_in filename in
-  let lexbuf = Lexing.from_channel ic in
+(* Parses and semantic-checks; on any failure (lex/parse/semantic error),
+   reports it in the same "<label>: line N: msg" shape used throughout the
+   project and returns None - the caller just needs to know whether to
+   proceed to codegen, not which stage failed. *)
+let parse_and_check (label : string) (lexbuf : Lexing.lexbuf) : Ast.program option =
   try
     let ast = Parser.program Lexer.token lexbuf in
-    close_in ic;
     let errors = Semantic.check_program ast in
-    let errors = List.sort (fun a b -> compare a.Semantic.line b.Semantic.line) errors in
-    if errors <> [] then begin
-      List.iter
-        (fun (e : Semantic.error) -> Printf.eprintf "%s: line %d: %s\n" filename e.line e.msg)
-        errors;
-      exit 1
-    end;
-    print_program ast
+    if errors = [] then Some ast
+    else begin
+      report_errors label errors;
+      None
+    end
   with
   | Lexer.Lex_error msg ->
-      close_in ic;
-      Printf.eprintf "%s: %s\n" filename msg;
-      exit 1
+      Printf.eprintf "%s: %s\n" label msg;
+      None
   | Parsing.Parse_error ->
-      close_in ic;
-      Printf.eprintf "%s: line %d: syntax error\n" filename (Lexer.current_line ());
-      exit 1
+      Printf.eprintf "%s: line %d: syntax error\n" label (Lexer.current_line ());
+      None
+
+let () =
+  let args = List.tl (Array.to_list Sys.argv) in
+  let has_flag f = List.mem f args in
+  let positional = List.filter (fun a -> String.length a = 0 || a.[0] <> '-') args in
+  if has_flag "-f" then begin
+    prerr_endline "pclc: -f (final code generation) is not implemented yet (Phase 6)";
+    exit 1
+  end
+  else if has_flag "-i" then begin
+    let lexbuf = Lexing.from_channel stdin in
+    match parse_and_check "stdin" lexbuf with
+    | None -> exit 1
+    | Some ast -> (
+        match Tac.generate ast with
+        | quads -> Tac.print_quads quads
+        | exception Tac.Not_supported msg ->
+            Printf.eprintf "pclc: stdin: %s\n" msg;
+            exit 1)
+  end
+  else
+    match positional with
+    | [] ->
+        prerr_endline "usage: pclc <file.pcl> [-o file] [-O] [-f] [-i]";
+        exit 1
+    | filename :: _ -> (
+        match open_in filename with
+        | exception Sys_error msg ->
+            Printf.eprintf "pclc: %s\n" msg;
+            exit 1
+        | ic -> (
+            let lexbuf = Lexing.from_channel ic in
+            let result = parse_and_check filename lexbuf in
+            close_in ic;
+            match result with
+            | None -> exit 1
+            | Some ast -> (
+                match Tac.generate ast with
+                | exception Tac.Not_supported msg ->
+                    Printf.eprintf "pclc: %s: %s\n" filename msg;
+                    exit 1
+                | quads ->
+                    let base = Filename.remove_extension filename in
+                    let oc = open_out (base ^ ".imm") in
+                    Tac.write_quads oc quads;
+                    close_out oc;
+                    prerr_endline "pclc: note: final code generation (.asm) is not implemented yet (Phase 6)")))

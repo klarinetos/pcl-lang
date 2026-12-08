@@ -1,0 +1,513 @@
+(* Phase 4: Intermediate Code Generation. Lowers an already-checked AST
+   (Semantic.check_program must have returned [] errors first - see
+   main.ml) into a flat list of three-address-code quadruples.
+
+   SPEC.md §9 only fixes the OUTER format ("quadruples formatted
+   equivalently to printf('%d: %s, %s, %s, %s\n', ...)"), deferring the
+   actual opcode set to "the book and the lectures" - material this repo
+   doesn't have access to. The op mnemonics below are therefore our own,
+   chosen to match the classic Aho/Sethi/Ullman "quadruple" scheme (the
+   same one the SPEC caveat is almost certainly pointing at), NOT
+   confirmed against the actual course slides. If those turn out to use
+   different names for the same operations, only the printer/opcode
+   strings here need to change - the generation logic itself (what gets
+   emitted, in what order) is independent of what the opcodes are called.
+   See guide/TAC_WALKTHROUGH.md for the full design writeup and the
+   opcode reference table.
+
+   Deliberately deferred to Phase 6 (a real backend, with real stack
+   frames and register allocation), not solved here:
+   - Non-local variable access (a nested procedure reading an enclosing
+     unit's local) is emitted as a bare name, same as any local - no
+     static/access-link mechanics at this level. None of the 6 canonical
+     test files' nested procedures touch a non-local variable, so this
+     is untested as well as unimplemented.
+   - A by-reference formal parameter is referenced the same way as any
+     other local (a bare name) inside its own unit's TAC - the "this
+     name is actually an indirection" fact only affects codegen at the
+     CALL SITE (the actual argument's address is passed, not its value;
+     see gen_args below), not every later read/write of the parameter.
+   - Whole-array-to-array assignment (legal per Semantic's
+     assignment_compatible when both sides have the exact same array
+     type, e.g. "x := y" with x, y : array [4] of char) has no TAC
+     lowering here; see raise Not_supported below. Not exercised by any
+     of the 6 canonical test files. *)
+
+open Ast
+
+exception Not_supported of string
+
+type quad = { op : string; a1 : string option; a2 : string option; res : string option }
+
+(* --- Per-generation mutable state -------------------------------------- *)
+
+type state = {
+  mutable quads_rev : quad list; (* built up reversed, for O(1) append *)
+  mutable temp_n : int; (* reset per structural unit *)
+  mutable label_n : int; (* reset per structural unit *)
+  st : Symtab.t; (* re-walked here exactly as Semantic walks it, so call sites can resolve a name to its ESub signature (formal by-ref flags, return-or-not) - see the module comment above for why plain variable reads don't need this *)
+}
+
+let create_state () = { quads_rev = []; temp_n = 0; label_n = 0; st = Symtab.create () }
+
+let emit st op a1 a2 res = st.quads_rev <- { op; a1; a2; res } :: st.quads_rev
+
+let new_temp st =
+  let t = Printf.sprintf "t%d" st.temp_n in
+  st.temp_n <- st.temp_n + 1;
+  t
+
+let new_label st =
+  let l = Printf.sprintf "L%d" st.label_n in
+  st.label_n <- st.label_n + 1;
+  l
+
+(* A goto/label's own name, per SPEC.md §6 always declared+unique within one
+   structural unit - safe to use verbatim, no risk of colliding with a
+   generated L<n> (user labels are identifiers: at least one letter: they
+   can never collide with the all-numeric-suffix "L<n>" scheme for any
+   unit's own internally generated labels, nor across different units,
+   since each unit's instructions are only ever reached via its own
+   labels). *)
+let user_label name = name
+
+(* --- Literal rendering --------------------------------------------------
+   Booleans render as "0"/"1" (not "true"/"false" text) to match SPEC.md
+   §3's declared runtime representation (false = 0, true = 1) - the form
+   a backend will want directly, rather than a symbolic name it would
+   have to translate back. Chars reuse the exact %C convention main.ml's
+   own AST printer already uses, for one consistent textual style across
+   the project's debug output. *)
+let render_int n = string_of_int n
+let render_real f = string_of_float f
+let render_char c = Printf.sprintf "%C" c
+let render_bool b = if b then "1" else "0"
+
+(* sizeof (SPEC.md §3's x86-64 size table): integer/real/pointer are all
+   one 8-byte machine word here (the table only requires ">= 4"/">= 8" -
+   using a uniform word size avoids alignment questions Phase 6 would
+   otherwise have to solve on its own); boolean/char are 1 byte each;
+   a fixed array is n * sizeof(element); an unsized array has no fixed
+   size of its own (it only ever appears as a pointee, where the
+   allocation size is a runtime value - see gen_stmt's SNew (Some _, _)
+   case, which never calls sizeof on it). *)
+let rec sizeof = function
+  | TInteger | TReal | TPointer _ -> 8
+  | TBoolean | TChar -> 1
+  | TArray (Some n, t) -> n * sizeof t
+  | TArray (None, _) -> invalid_arg "sizeof: unsized array has no static size"
+
+(* --- Resolving a call site's formals (Symtab re-walk) ------------------- *)
+
+let flat_params hdr =
+  List.concat_map (fun pm -> List.map (fun n -> (n, pm.by_ref, pm.ptyp)) pm.pnames) hdr.hparams
+
+let mk_std name params ret = { hline = 0; hname = name; hparams = params; hret = ret }
+let p ?(by_ref = false) names typ = { by_ref; pnames = names; ptyp = typ }
+
+(* Mirrors semantic.ml's stdlib_sigs exactly - needed here too, since a
+   call to e.g. writeInteger needs its formal's by-ref flag (false) just
+   like a call to any user procedure does. *)
+let stdlib_sigs =
+  [
+    mk_std "writeInteger" [ p [ "n" ] TInteger ] None;
+    mk_std "writeBoolean" [ p [ "b" ] TBoolean ] None;
+    mk_std "writeChar" [ p [ "c" ] TChar ] None;
+    mk_std "writeReal" [ p [ "r" ] TReal ] None;
+    mk_std "writeString" [ p ~by_ref:true [ "s" ] (TArray (None, TChar)) ] None;
+    mk_std "readInteger" [] (Some TInteger);
+    mk_std "readBoolean" [] (Some TBoolean);
+    mk_std "readChar" [] (Some TChar);
+    mk_std "readReal" [] (Some TReal);
+    mk_std "readString" [ p [ "size" ] TInteger; p ~by_ref:true [ "s" ] (TArray (None, TChar)) ] None;
+    mk_std "abs" [ p [ "n" ] TInteger ] (Some TInteger);
+    mk_std "fabs" [ p [ "r" ] TReal ] (Some TReal);
+    mk_std "sqrt" [ p [ "r" ] TReal ] (Some TReal);
+    mk_std "sin" [ p [ "r" ] TReal ] (Some TReal);
+    mk_std "cos" [ p [ "r" ] TReal ] (Some TReal);
+    mk_std "tan" [ p [ "r" ] TReal ] (Some TReal);
+    mk_std "arctan" [ p [ "r" ] TReal ] (Some TReal);
+    mk_std "exp" [ p [ "r" ] TReal ] (Some TReal);
+    mk_std "ln" [ p [ "r" ] TReal ] (Some TReal);
+    mk_std "pi" [] (Some TReal);
+    mk_std "trunc" [ p [ "r" ] TReal ] (Some TInteger);
+    mk_std "round" [ p [ "r" ] TReal ] (Some TInteger);
+    mk_std "ord" [ p [ "c" ] TChar ] (Some TInteger);
+    mk_std "chr" [ p [ "n" ] TInteger ] (Some TChar);
+  ]
+
+let lookup_sub st name =
+  match Symtab.lookup st.st name with
+  | Some (Symtab.ESub (hdr, _)) -> hdr
+  | _ -> failwith (Printf.sprintf "internal error: '%s' is not a resolvable subprogram at a call site Semantic already accepted" name)
+
+(* --- Expression codegen -------------------------------------------------- *)
+
+let relop_mnemonic = function
+  | Eq -> "=" | Neq -> "<>" | Lt -> "<" | Le -> "<=" | Gt -> ">" | Ge -> ">="
+  | Add | Sub | Mul | Div | DivInt | Mod | Or | And ->
+      invalid_arg "relop_mnemonic: not a relational operator"
+
+let arith_mnemonic = function
+  | Add -> "+" | Sub -> "-" | Mul -> "*" | Div -> "/" | DivInt -> "div" | Mod -> "mod"
+  | Or | And | Eq | Neq | Lt | Le | Gt | Ge ->
+      invalid_arg "arith_mnemonic: not an arithmetic operator"
+
+let is_relop = function Eq | Neq | Lt | Le | Gt | Ge -> true | _ -> false
+
+(* A fresh string-literal constant (SPEC.md §5.1: each occurrence is its
+   own array [n] of char object, auto-'\0'-terminated). "data" is a
+   pseudo-op: a backend lowers it to a label in a constants section and
+   returns that label's address; here it just hands back a temp that
+   behaves exactly like any other array-of-char base for later `array`/
+   `addr` instructions (see gen_lvalue_base/addr below - nothing past
+   this point needs to know the temp came from a literal rather than a
+   declared variable). *)
+let gen_string_const st s =
+  let t = new_temp st in
+  emit st "data" (Some (Printf.sprintf "%S" s)) None (Some t);
+  t
+
+(* gen_lvalue_base: an operand usable as the BASE of an `array` addressing
+   instruction - a plain name if the l-value already denotes a whole
+   array by name (no instruction needed), or a computed address if it
+   denotes one by way of a further indirection (nested indexing, or a
+   pointer dereference). Distinct from gen_lvalue_addr below, which
+   always produces an address: indexing a plain array variable should
+   use the variable's own name as `array`'s base operand (there is
+   nothing to "take the address of" first - that is `array`'s own job),
+   while e.g. `arr[i][j]` needs arr[i]'s address, not the (nonsensical)
+   address of "arr[i]'s address." *)
+let rec gen_lvalue_base st (e : expr) : string =
+  match e with
+  | EId name -> name
+  | EResult -> "result"
+  | EString s -> gen_string_const st s
+  | EIndex _ -> gen_lvalue_addr st e
+  | EDeref inner -> gen_expr st inner
+  | _ -> failwith "internal error: gen_lvalue_base called on a non-lvalue expression"
+
+(* gen_lvalue_addr: the address of any l-value, for `@`, for a by-reference
+   actual argument, and internally by gen_lvalue_base's EIndex case above. *)
+and gen_lvalue_addr st (e : expr) : string =
+  match e with
+  | EId name ->
+      let t = new_temp st in
+      emit st "addr" (Some name) None (Some t);
+      t
+  | EResult ->
+      let t = new_temp st in
+      emit st "addr" (Some "result") None (Some t);
+      t
+  | EString s ->
+      let base = gen_string_const st s in
+      let t = new_temp st in
+      emit st "addr" (Some base) None (Some t);
+      t
+  | EIndex (base_e, idx_e) ->
+      let base = gen_lvalue_base st base_e in
+      let idx = gen_expr st idx_e in
+      let t = new_temp st in
+      emit st "array" (Some base) (Some idx) (Some t);
+      t
+  | EDeref inner ->
+      (* e^'s address IS inner's value - a pointer already holds an
+         address, there is nothing further to compute. *)
+      gen_expr st inner
+  | _ -> failwith "internal error: gen_lvalue_addr called on a non-lvalue expression"
+
+(* gen_bool: jumping code for the four AST shapes with no natural stored
+   value of their own (and/or/not/relational comparison) - SPEC.md §5.3's
+   mandatory and/or short-circuiting falls straight out of this: the
+   right operand's code is only ever reached via the label the left
+   operand's own jumping code decides to take. Anything else boolean
+   (a variable, a call, an indexed/dereferenced element) already has a
+   real stored 0/1 value, so it is loaded the ordinary way (gen_expr) and
+   compared against 0 - no special form needed for those. *)
+and gen_bool st (e : expr) ~(tl : string) ~(fl : string) : unit =
+  match e with
+  | EBool b -> emit st "jump" None None (Some (if b then tl else fl))
+  | EUnop (UNot, a) -> gen_bool st a ~tl:fl ~fl:tl
+  | EBinop (And, a, b) ->
+      let lmid = new_label st in
+      gen_bool st a ~tl:lmid ~fl;
+      emit st "label" None None (Some lmid);
+      gen_bool st b ~tl ~fl
+  | EBinop (Or, a, b) ->
+      let lmid = new_label st in
+      gen_bool st a ~tl ~fl:lmid;
+      emit st "label" None None (Some lmid);
+      gen_bool st b ~tl ~fl
+  | EBinop (op, a, b) when is_relop op ->
+      let va = gen_expr st a in
+      let vb = gen_expr st b in
+      emit st (relop_mnemonic op) (Some va) (Some vb) (Some tl);
+      emit st "jump" None None (Some fl)
+  | _ ->
+      let v = gen_expr st e in
+      emit st "<>" (Some v) (Some "0") (Some tl);
+      emit st "jump" None None (Some fl)
+
+(* The inverse of gen_bool: materialize one of the four jumping-code-only
+   shapes as an actual 0/1 value, for whenever a boolean expression is
+   needed as a VALUE (assigned, passed as an argument, returned) rather
+   than branched on directly. Everything else boolean never reaches this
+   - see gen_expr's final case. *)
+and materialize_bool st (e : expr) : string =
+  let tl = new_label st and fl = new_label st and join = new_label st in
+  let t = new_temp st in
+  gen_bool st e ~tl ~fl;
+  emit st "label" None None (Some tl);
+  emit st ":=" (Some "1") None (Some t);
+  emit st "jump" None None (Some join);
+  emit st "label" None None (Some fl);
+  emit st ":=" (Some "0") None (Some t);
+  emit st "jump" None None (Some join);
+  emit st "label" None None (Some join);
+  t
+
+and gen_expr st (e : expr) : string =
+  match e with
+  | EInt n -> render_int n
+  | EReal f -> render_real f
+  | EChar c -> render_char c
+  | EBool b -> render_bool b
+  | ENil -> "0" (* SPEC.md §3: a pointer is 8 bytes, nil is the all-zero address *)
+  | EId name -> name
+  | EResult -> "result"
+  | EString _ ->
+      (* Only reachable for a literal used as a bare r-value rather than
+         through gen_lvalue_base/addr - not something a well-typed
+         by-value position can actually produce (SPEC.md §5.4: array
+         types can't be by-value; see the module comment's note on whole-
+         array assignment for the one path that would reach this). *)
+      raise (Not_supported "a string literal cannot be loaded as a plain scalar value")
+  | EIndex _ ->
+      let addr = gen_lvalue_addr st e in
+      let t = new_temp st in
+      emit st "=*" (Some addr) None (Some t);
+      t
+  | EDeref inner ->
+      let addr = gen_expr st inner in
+      let t = new_temp st in
+      emit st "=*" (Some addr) None (Some t);
+      t
+  | EAddr inner -> gen_lvalue_addr st inner
+  | ECall (name, args) -> ( match gen_call st name args with Some t -> t | None -> "0")
+  | EUnop (UPlus, a) -> gen_expr st a
+  | EUnop (UMinus, a) ->
+      let v = gen_expr st a in
+      let t = new_temp st in
+      emit st "uminus" (Some v) None (Some t);
+      t
+  | EUnop (UNot, _) -> materialize_bool st e
+  | EBinop ((And | Or), _, _) -> materialize_bool st e
+  | EBinop (op, a, b) when is_relop op -> materialize_bool st e
+  | EBinop (op, a, b) ->
+      let va = gen_expr st a in
+      let vb = gen_expr st b in
+      let t = new_temp st in
+      emit st (arith_mnemonic op) (Some va) (Some vb) (Some t);
+      t
+
+(* One `par` instruction per actual argument, left to right (SPEC.md
+   §5.4), immediately followed by `call`. A by-reference formal gets the
+   argument's ADDRESS (gen_lvalue_addr); by-value gets its VALUE
+   (gen_expr) - the one place by-ref-ness actually changes what gets
+   evaluated, per the module comment at the top of this file. *)
+and gen_args st (hdr : header) (args : expr list) : unit =
+  let formals = flat_params hdr in
+  List.iteri
+    (fun i arg ->
+      let _, by_ref, _ = List.nth formals i in
+      if by_ref then
+        let addr = gen_lvalue_addr st arg in
+        emit st "par" (Some addr) (Some "REF") None
+      else
+        let v = gen_expr st arg in
+        emit st "par" (Some v) (Some "CV") None)
+    args
+
+(* A plain Symtab.lookup, same as Semantic's own check_call - stdlib_sigs
+   are declared into the outermost scope once, in generate below, exactly
+   where Semantic puts them, so an innermost-first lookup here already
+   resolves SPEC.md §8's "visible ... unless shadowed" correctly: a user
+   declaration of the same name sits in an inner scope and is found
+   first, with no separate builtin-priority special case needed. *)
+and gen_call st (name : string) (args : expr list) : string option =
+  let hdr = lookup_sub st name in
+  gen_args st hdr args;
+  let res = Option.map (fun _ -> new_temp st) hdr.hret in
+  emit st "call" (Some name) (Some (string_of_int (List.length args)))
+    (match res with Some t -> Some t | None -> None);
+  res
+
+(* --- Statement codegen --------------------------------------------------- *)
+
+let gen_assign st (l : expr) (e : expr) : unit =
+  match l with
+  | EId name ->
+      let v = gen_expr st e in
+      emit st ":=" (Some v) None (Some name)
+  | EResult ->
+      let v = gen_expr st e in
+      emit st ":=" (Some v) None (Some "result")
+  | EIndex _ | EDeref _ ->
+      (* Evaluate the VALUE before the address, matching the general rule
+         that operands are evaluated left to right (SPEC.md §5.3) and the
+         assignment's own source-before-target reading - the one place
+         this choice is observable is if computing the address has a
+         side effect, which none of our address-only forms (addr/array)
+         ever do, so this is a convention rather than a behavior-changing
+         choice, but a *consistent* one is still better than an
+         unspecified one. *)
+      let v = gen_expr st e in
+      let addr = gen_lvalue_addr st l in
+      emit st "*=" (Some addr) (Some v) None
+  | EString _ ->
+      raise (Not_supported "cannot assign to a string-literal l-value (legal per the grammar, pointless in practice; not lowered here)")
+  | _ -> failwith "internal error: assignment target is not an lvalue shape"
+
+let rec gen_stmt st ~(exit_lbl : string) (s : stmt) : unit =
+  match s.sdesc with
+  | SEmpty -> ()
+  | SAssign (l, e) -> gen_assign st l e
+  | SBlock stmts -> List.iter (gen_stmt st ~exit_lbl) stmts
+  | SCall (name, args) -> ignore (gen_call st name args)
+  | SIf (c, t, None) ->
+      let lthen = new_label st and lend = new_label st in
+      gen_bool st c ~tl:lthen ~fl:lend;
+      emit st "label" None None (Some lthen);
+      gen_stmt st ~exit_lbl t;
+      emit st "label" None None (Some lend)
+  | SIf (c, t, Some e) ->
+      let lthen = new_label st and lelse = new_label st and lend = new_label st in
+      gen_bool st c ~tl:lthen ~fl:lelse;
+      emit st "label" None None (Some lthen);
+      gen_stmt st ~exit_lbl t;
+      emit st "jump" None None (Some lend);
+      emit st "label" None None (Some lelse);
+      gen_stmt st ~exit_lbl e;
+      emit st "label" None None (Some lend)
+  | SWhile (c, body) ->
+      let lstart = new_label st and lbody = new_label st and lend = new_label st in
+      emit st "label" None None (Some lstart);
+      gen_bool st c ~tl:lbody ~fl:lend;
+      emit st "label" None None (Some lbody);
+      gen_stmt st ~exit_lbl body;
+      emit st "jump" None None (Some lstart);
+      emit st "label" None None (Some lend)
+  | SLabel (name, s') ->
+      emit st "label" None None (Some (user_label name));
+      gen_stmt st ~exit_lbl s'
+  | SGoto name -> emit st "jump" None None (Some (user_label name))
+  | SReturn -> emit st "jump" None None (Some exit_lbl)
+  | SNew (None, l) ->
+      let elem_t = (match sizeof_of_lvalue_pointee st l with t -> t) in
+      let addr = new_temp st in
+      emit st "new" (Some (string_of_int elem_t)) None (Some addr);
+      let target_addr = gen_lvalue_addr st l in
+      emit st "*=" (Some target_addr) (Some addr) None
+  | SNew (Some size_e, l) ->
+      let elem_sz = sizeof_of_lvalue_array_pointee st l in
+      let n = gen_expr st size_e in
+      let addr = new_temp st in
+      emit st "newarr" (Some (string_of_int elem_sz)) (Some n) (Some addr);
+      let target_addr = gen_lvalue_addr st l in
+      emit st "*=" (Some target_addr) (Some addr) None
+  | SDispose (is_arr, l) ->
+      let v = gen_expr st l in
+      emit st (if is_arr then "disposearr" else "dispose") (Some v) None None;
+      let target_addr = gen_lvalue_addr st l in
+      emit st "*=" (Some target_addr) (Some "0") None
+
+(* new/dispose need the POINTEE's size, which is only available from the
+   l-value's declared type - a piece of static information this module
+   otherwise avoids needing (see the module comment's "no type-inference
+   pass" design). Rather than build a general type-inference pass just
+   for these two statements, walk the same small amount of Symtab state
+   gen_call already needs, far enough to recover one declared type. This
+   intentionally does NOT handle a pointer *expression* more complex than
+   a bare variable/parameter (e.g. "new p^^" / "new arr[i]") - none of
+   the 6 canonical test files use new/dispose at all, let alone a form
+   like that; a real but narrow gap, flagged rather than silently guessed
+   at. *)
+and pointee_typ_of_lvalue st (l : expr) : Ast.typ =
+  match l with
+  | EId name -> (
+      match Symtab.lookup st.st name with
+      | Some (Symtab.EVar (TPointer t)) | Some (Symtab.EParam (_, TPointer t)) -> t
+      | _ -> failwith "internal error: new/dispose target is not a pointer-typed variable")
+  | _ -> raise (Not_supported "new/dispose on a target more complex than a bare variable is not lowered here")
+
+and sizeof_of_lvalue_pointee st l =
+  match pointee_typ_of_lvalue st l with
+  | TArray (None, _) -> failwith "internal error: plain 'new' on a ^array of t target (should be the '[size]' form)"
+  | t -> sizeof t
+
+and sizeof_of_lvalue_array_pointee st l =
+  match pointee_typ_of_lvalue st l with
+  | TArray (None, elem) -> sizeof elem
+  | _ -> failwith "internal error: 'new [size]' target is not a ^array of t"
+
+(* --- Declarations / structural units ------------------------------------- *)
+
+let rec gen_local st (l : local) : unit =
+  match l with
+  | LVar groups ->
+      List.iter (fun g -> List.iter (fun n -> ignore (Symtab.declare st.st n (Symtab.EVar g.vtyp))) g.vnames) groups
+  | LLabel (_, _) -> ()
+  | LForward hdr -> ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (hdr, ref false)))
+  | LSub sub -> gen_sub st sub
+
+and gen_sub st (sub : subprogram) : unit =
+  let hdr = sub.shdr in
+  (match Symtab.lookup_local st.st hdr.hname with
+  | Some (Symtab.ESub (_, defined)) when not !defined -> defined := true
+  | Some _ -> ()
+  | None -> ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (hdr, ref true))));
+  Symtab.push_scope st.st;
+  List.iter (fun pm -> List.iter (fun n -> ignore (Symtab.declare st.st n (Symtab.EParam (pm.by_ref, pm.ptyp)))) pm.pnames) hdr.hparams;
+  let saved_temp_n = st.temp_n and saved_label_n = st.label_n in
+  st.temp_n <- 0;
+  st.label_n <- 0;
+  let exit_lbl = new_label st in
+  emit st "begin_block" None None (Some hdr.hname);
+  gen_body st ~exit_lbl sub.sbody;
+  emit st "label" None None (Some exit_lbl);
+  emit st "end_block" None None (Some hdr.hname);
+  st.temp_n <- saved_temp_n;
+  st.label_n <- saved_label_n;
+  Symtab.pop_scope st.st
+
+and gen_body st ~exit_lbl (b : body) : unit =
+  List.iter (gen_local st) b.locals;
+  List.iter (gen_stmt st ~exit_lbl) b.block
+
+let generate (prog : program) : quad list =
+  let st = create_state () in
+  Symtab.push_scope st.st;
+  List.iter (fun hdr -> ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (hdr, ref true)))) stdlib_sigs;
+  Symtab.push_scope st.st;
+  let exit_lbl = new_label st in
+  emit st "begin_block" None None (Some prog.pname);
+  gen_body st ~exit_lbl prog.pbody;
+  emit st "label" None None (Some exit_lbl);
+  emit st "end_block" None None (Some prog.pname);
+  Symtab.pop_scope st.st;
+  Symtab.pop_scope st.st;
+  List.rev st.quads_rev
+
+(* --- Printing (SPEC.md §9's printf-equivalent quadruple format) --------- *)
+
+let field = function Some s -> s | None -> "-"
+
+let print_quads (quads : quad list) : unit =
+  List.iteri
+    (fun i q -> Printf.printf "%d: %s, %s, %s, %s\n" i q.op (field q.a1) (field q.a2) (field q.res))
+    quads
+
+let write_quads (oc : out_channel) (quads : quad list) : unit =
+  List.iteri
+    (fun i q -> Printf.fprintf oc "%d: %s, %s, %s, %s\n" i q.op (field q.a1) (field q.a2) (field q.res))
+    quads
