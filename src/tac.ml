@@ -37,6 +37,17 @@ open Ast
 
 exception Not_supported of string
 
+(* The top-level program's own begin_block/end_block name. Deliberately
+   NOT prog.pname: SPEC.md §4's grammar makes the program name just
+   another identifier, free to collide with a nested unit's own name
+   declared inside it (test/reverse.pcl does exactly this - "program
+   reverse;" containing its own "procedure reverse"), which would make
+   generate's two begin_block markers indistinguishable by name. "program"
+   is a reserved keyword (SPEC.md §1), so no declared identifier can ever
+   equal it - a safe sentinel with no actual collision risk, unlike
+   reusing the program's own (user-chosen) name. *)
+let main_block_name = "program"
+
 type quad = { op : string; a1 : string option; a2 : string option; res : string option }
 
 (* --- Per-generation mutable state -------------------------------------- *)
@@ -490,10 +501,10 @@ let generate (prog : program) : quad list =
   List.iter (fun hdr -> ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (hdr, ref true)))) stdlib_sigs;
   Symtab.push_scope st.st;
   let exit_lbl = new_label st in
-  emit st "begin_block" None None (Some prog.pname);
+  emit st "begin_block" None None (Some main_block_name);
   gen_body st ~exit_lbl prog.pbody;
   emit st "label" None None (Some exit_lbl);
-  emit st "end_block" None None (Some prog.pname);
+  emit st "end_block" None None (Some main_block_name);
   Symtab.pop_scope st.st;
   Symtab.pop_scope st.st;
   List.rev st.quads_rev

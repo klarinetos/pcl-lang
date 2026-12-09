@@ -33,7 +33,7 @@ what order, from what AST shape) doesn't depend on what the opcodes are called.
 | `label` | res=label | label definition (no-op marker) |
 | `par` | a1=value-or-address, a2="CV"/"REF" | pass one actual argument, immediately before `call` |
 | `call` | a1=routine, a2=argcount, res=temp-or-"-" | invoke; res holds a function's return value |
-| `begin_block` / `end_block` | res=unit name | brackets one structural unit's quadruples |
+| `begin_block` / `end_block` | res=unit name | brackets one structural unit's quadruples (the top-level program's own block is named the reserved word `"program"`, never the program's own declared name - see below) |
 | `new` | a1=size-bytes, res=temp | allocate; temp := its address |
 | `newarr` | a1=elem-size, a2=count, res=temp | allocate count*elem-size bytes; temp := its address |
 | `dispose` / `disposearr` | a1=pointer value | free the object/array the pointer points to |
@@ -42,6 +42,17 @@ Absent fields print as `-`. Booleans render as `"0"`/`"1"` (not `"true"`/`"false
 SPEC.md §3's declared runtime representation directly, rather than a symbolic form a backend
 would have to translate anyway. `nil` renders as `"0"` for the same reason (§3: a pointer is an
 8-byte address; the null one is all-zero).
+
+**A real bug this surfaced, not just a hand-trace blind spot:** the top-level program's
+`begin_block`/`end_block` originally used `prog.pname` as its name - but SPEC.md §4's grammar
+makes the program name just another identifier, free to collide with any nested unit declared
+inside it. `test/reverse.pcl` does exactly this (`program reverse;` containing its own
+`procedure reverse`), which made the two units' quadruple blocks indistinguishable by name -
+not caught by hand-tracing the `.imm` text (nothing about it *looks* wrong - two valid-looking
+`begin_block` markers), only by actually trying to execute the generated code with a second,
+independent program (see `guide/TCI_WALKTHROUGH.md`) that has to resolve a block by name to run
+it. Fixed by using the reserved keyword `"program"` as the top-level block's name instead -
+guaranteed collision-free, since no declared identifier can ever equal a keyword (SPEC.md §1).
 
 ## The one design insight that shaped everything else: no type-inference pass needed
 
