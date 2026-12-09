@@ -251,7 +251,8 @@ Generate Three-Address Code (TAC) from the validated AST.
 
 **Notes:**
 - Required TAC output format: [SPEC.md §9](SPEC.md#9-cli--build--output-requirements) (`printf`-style quadruples)
-- Temps are typically `t0, t1, t2, ...` - reset per structural unit here (not global), so a
+- Temps are `$t0, $t1, ...` and generated labels `$L0, $L1, ...` (the `$` keeps them from
+  colliding with user identifiers) - reset per structural unit here (not global), so a
   future Phase 6 stack-frame mapping has a clean per-routine sequence to work from
 - Must handle nested expressions correctly - verified via `primes.pcl`'s `(number <> limit)
   and prime(number+1)`, confirmed to generate genuine short-circuit jumping code, not an

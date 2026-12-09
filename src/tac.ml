@@ -64,22 +64,17 @@ let create_state () = { quads_rev = []; temp_n = 0; label_n = 0; st = Symtab.cre
 let emit st op a1 a2 res = st.quads_rev <- { op; a1; a2; res } :: st.quads_rev
 
 let new_temp st =
-  let t = Printf.sprintf "t%d" st.temp_n in
+  let t = Printf.sprintf "$t%d" st.temp_n in
   st.temp_n <- st.temp_n + 1;
   t
 
 let new_label st =
-  let l = Printf.sprintf "L%d" st.label_n in
+  let l = Printf.sprintf "$L%d" st.label_n in
   st.label_n <- st.label_n + 1;
   l
 
-(* A goto/label's own name, per SPEC.md §6 always declared+unique within one
-   structural unit - safe to use verbatim, no risk of colliding with a
-   generated L<n> (user labels are identifiers: at least one letter: they
-   can never collide with the all-numeric-suffix "L<n>" scheme for any
-   unit's own internally generated labels, nor across different units,
-   since each unit's instructions are only ever reached via its own
-   labels). *)
+(* A user label is safe to emit verbatim: generated temps and labels are
+   prefixed with '$', which no PCL identifier can contain. *)
 let user_label name = name
 
 (* --- Literal rendering --------------------------------------------------

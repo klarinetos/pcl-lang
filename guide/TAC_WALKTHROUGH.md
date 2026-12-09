@@ -206,9 +206,10 @@ generated, hand-traced, then deleted — same convention as every previous phase
   `addr`/`array`/`=*`/`*=` addressing scheme, including that `dispose` correctly nils the
   pointer afterward (`*= <addr-of-p>, 0`), per SPEC.md §6's "after execution, l is nil."
 - `label`/`goto` implementing a counted loop — confirmed user label names (`loop`, `done`) are
-  used verbatim as jump targets, interleaved correctly with generated `L<n>` labels with no
-  collisions (user labels are always identifiers — at least one letter — so they can never
-  collide with the all-numeric `L<n>` scheme).
+  used verbatim as jump targets, interleaved correctly with generated labels. (Generated temps
+  and labels were originally `t0`/`L0`, which are legal PCL identifiers: a user variable `t0`
+  was silently overwritten and a user label `L1` was defined twice. They are now `$t0`/`$L0`,
+  which no identifier can spell. The hand-traces here that mention `t0`/`L0` predate that.)
 - A semantically invalid program (bad assignment + undefined identifier) through the real
   `pclc` CLI — confirmed both errors are still reported (`Semantic.check_program` runs before
   `Tac.generate` ever does) and no `.imm` file is produced.
