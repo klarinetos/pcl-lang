@@ -67,6 +67,22 @@ Phase 4 had been checked by reading the `.imm` files. Running them found four bu
   function shadowing `abs`, and a nil dereference. Every line matched the expected output.
 - Two smaller programs reproduce bugs 2 and 3.
 
+## The course repository's test programs
+
+Run against `pcl/` in github.com/kostis/ntua_compilers (cloned outside this repo; none of it is
+committed here):
+
+- All 35 erroneous programs are rejected by `pclc`.
+- 32 of 35 valid programs give output identical to the expected files. This found one `tci`
+  bug (`readString` after `readInteger` read nothing).
+- `FO_poly_ode` differs only in how reals are printed (`0 1 2` against `0.0 1.0 2.0`). SPEC.md
+  does not fix a format. `tci` uses C's `%g`, which the other expected files with reals match;
+  the Phase 6 runtime library will have to choose too.
+- `fibonacci` (n = 42) and `knights_tour` need more than 60 seconds in `tci`.
+
+Clone with `-c core.autocrlf=false`; many `.input`/`.result` files there are symlinks, which
+Windows checks out as text files holding the target path.
+
 ## Limitations
 
 Of the interpreter:

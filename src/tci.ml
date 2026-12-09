@@ -304,16 +304,52 @@ let relop op a b =
    resolved target CELL itself (Either.Right); by-value is a plain value
    (Either.Left) - matching exactly how `par`'s own two modes (REF/CV)
    are interpreted below in `do_par`. *)
-let pending_line : string option ref = ref None
+(* All reads share one buffer holding the unread rest of the current line,
+   newline included. Mixing Scanf with input_line would not work: Scanf
+   reads ahead, so a readString after a readInteger would see nothing. *)
+let input_rest = ref ""
 
-let next_input_line (max_chars : int) : string =
-  let line = match !pending_line with Some l -> l | None -> ( try input_line stdin with End_of_file -> "") in
-  if String.length line <= max_chars then (
-    pending_line := None;
-    line)
-  else (
-    pending_line := Some (String.sub line max_chars (String.length line - max_chars));
-    String.sub line 0 max_chars)
+let fill () = if !input_rest = "" then try input_rest := input_line stdin ^ "\n" with End_of_file -> ()
+let drop n = input_rest := String.sub !input_rest n (String.length !input_rest - n)
+let is_space c = c = ' ' || c = '\t' || c = '\r' || c = '\n'
+
+(* The next whitespace-delimited word; if nothing but whitespace follows
+   it on its line, the rest of the line is consumed too. *)
+let rec read_word () : string =
+  fill ();
+  if !input_rest = "" then error "unexpected end of input";
+  if is_space !input_rest.[0] then (drop 1; read_word ())
+  else begin
+    let len = String.length !input_rest in
+    let rec stop i = if i < len && not (is_space !input_rest.[i]) then stop (i + 1) else i in
+    let n = stop 0 in
+    let word = String.sub !input_rest 0 n in
+    drop n;
+    if String.for_all is_space !input_rest then input_rest := "";
+    word
+  end
+
+let read_char () : char =
+  fill ();
+  if !input_rest = "" then error "unexpected end of input";
+  let c = !input_rest.[0] in
+  drop 1;
+  c
+
+(* SPEC.md §8.1: up to the next newline, which is consumed but not stored;
+   anything beyond [max_chars] is left for the next read. *)
+let read_line (max_chars : int) : string =
+  fill ();
+  let len = String.length !input_rest in
+  let eol = match String.index_opt !input_rest '\n' with Some i -> i | None -> len in
+  let n = min eol max_chars in
+  let line = String.sub !input_rest 0 n in
+  drop (if n = eol && eol < len then n + 1 else n);
+  line
+
+let read_number convert what =
+  let w = read_word () in
+  match convert w with Some v -> v | None -> error (Printf.sprintf "expected %s, got '%s'" what w)
 
 let char_array_cells (v : value) : cell array = match v with VArray cells -> cells | _ -> error "expected a char array argument"
 
@@ -326,8 +362,8 @@ let try_builtin (name : string) (raw_args : (value, cell) Either.t list) : value
   | "writeChar" -> ( match varg 0 with VChar c -> print_char c | _ -> error "writeChar: not a char"); Some None
   | "writeReal" -> (
       match varg 0 with
-      | VReal f -> print_string (string_of_float f)
-      | VInt n -> print_string (string_of_float (float_of_int n))
+      | VReal f -> Printf.printf "%g" f
+      | VInt n -> Printf.printf "%g" (float_of_int n)
       | _ -> error "writeReal: not a real");
       Some None
   | "writeString" ->
@@ -340,15 +376,15 @@ let try_builtin (name : string) (raw_args : (value, cell) Either.t list) : value
          done
        with Invalid_argument _ -> ());
       Some None
-  | "readInteger" -> Some (Some (VInt (Scanf.scanf " %d" (fun n -> n))))
-  | "readBoolean" -> Some (Some (VInt (Scanf.scanf " %s" (fun s -> if s = "true" then 1 else 0))))
-  | "readChar" -> Some (Some (VChar (Scanf.scanf "%c" (fun c -> c))))
-  | "readReal" -> Some (Some (VReal (Scanf.scanf " %f" (fun f -> f))))
+  | "readInteger" -> Some (Some (VInt (read_number int_of_string_opt "an integer")))
+  | "readBoolean" -> Some (Some (VInt (if read_word () = "true" then 1 else 0)))
+  | "readChar" -> Some (Some (VChar (read_char ())))
+  | "readReal" -> Some (Some (VReal (read_number float_of_string_opt "a real")))
   | "readString" ->
       let size = match varg 0 with VInt n -> n | _ -> error "readString: size not an integer" in
       if size < 1 then error "readString: size must be positive";
       let cells = char_array_cells !(carg 1) in
-      let line = next_input_line (size - 1) in
+      let line = read_line (size - 1) in
       let n = String.length line in
       for i = 0 to n - 1 do
         cells.(i) := VChar line.[i]
