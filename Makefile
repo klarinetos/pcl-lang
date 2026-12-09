@@ -20,18 +20,23 @@ PARSER_MLI = $(SRCDIR)/parser.mli
 
 # Object files
 OBJS = $(SRCDIR)/ast.cmx $(SRCDIR)/parser.cmx $(SRCDIR)/lexer.cmx $(SRCDIR)/symtab.cmx $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx $(SRCDIR)/main.cmx
+TCI_OBJS = $(SRCDIR)/ast.cmx $(SRCDIR)/parser.cmx $(SRCDIR)/lexer.cmx $(SRCDIR)/symtab.cmx $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/tci.cmx $(SRCDIR)/tci_main.cmx
 PARSER_CMI = $(SRCDIR)/parser.cmi
 AST_CMI = $(SRCDIR)/ast.cmi
 
-# Executable
+# Executables
 EXECUTABLE = pclc
+TCI_EXECUTABLE = tci
 
 .PHONY: all clean distclean
 
-all: $(EXECUTABLE)
+all: $(EXECUTABLE) $(TCI_EXECUTABLE)
 
 $(EXECUTABLE): $(LEXER_ML) $(PARSER_ML) $(OBJS)
 	$(OCAMLOPT) $(FLAGS) -o $@ $(OBJS)
+
+$(TCI_EXECUTABLE): $(LEXER_ML) $(PARSER_ML) $(TCI_OBJS)
+	$(OCAMLOPT) $(FLAGS) -o $@ $(TCI_OBJS)
 
 $(LEXER_ML): $(LEXER) $(PARSER_MLI)
 	$(OCAMLLEX) -o $@ $<
@@ -66,10 +71,16 @@ $(SRCDIR)/parser.cmx: $(PARSER_ML) $(PARSER_CMI)
 $(SRCDIR)/lexer.cmx: $(LEXER_ML) $(PARSER_CMI)
 	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
 
+$(SRCDIR)/tci.cmx: $(SRCDIR)/tci.ml $(SRCDIR)/tac.cmx $(AST_CMI)
+	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
+
+$(SRCDIR)/tci_main.cmx: $(SRCDIR)/tci_main.ml $(SRCDIR)/tci.cmx $(SRCDIR)/semantic.cmx $(PARSER_CMI) $(LEXER_ML)
+	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
+
 clean:
 	$(RM) $(SRCDIR)/*.cmx $(SRCDIR)/*.cmi $(SRCDIR)/*.o
 	$(RM) $(LEXER_ML) $(PARSER_ML) $(PARSER_MLI)
 	$(RM) $(SRCDIR)/parser.output
 
 distclean: clean
-	$(RM) $(EXECUTABLE)
+	$(RM) $(EXECUTABLE) $(TCI_EXECUTABLE)

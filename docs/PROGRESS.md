@@ -309,6 +309,15 @@ Generate x86-64 assembly code from intermediate code (or LLVM IR).
 
 ---
 
+## TAC interpreter (verification tool, not a graded phase)
+
+On the `interpreter-phase4` branch: `tci` (`src/tci.ml`) executes the quadruples from
+`Tac.generate`. All 6 `test/*.pcl` files give output identical to the Phase 3 AST interpreter.
+It found four Phase 4 bugs (fixed on `codegen`) and some gaps Phase 6 must handle, notably
+untyped temporaries. See `guide/TCI_WALKTHROUGH.md`.
+
+---
+
 ## CLI & Build Contract
 
 Full detail: [SPEC.md §9](SPEC.md#9-cli--build--output-requirements). Not tied to one phase
