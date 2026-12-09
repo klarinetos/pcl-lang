@@ -19,9 +19,9 @@
    frames and register allocation), not solved here:
    - Non-local variable access (a nested procedure reading an enclosing
      unit's local) is emitted as a bare name, same as any local - no
-     static/access-link mechanics at this level. None of the 6 canonical
-     test files' nested procedures touch a non-local variable, so this
-     is untested as well as unimplemented.
+     static/access-link mechanics at this level. test/reverse.pcl does
+     this (procedure reverse writes the top-level r), so a backend must
+     handle it.
    - A by-reference formal parameter is referenced the same way as any
      other local (a bare name) inside its own unit's TAC - the "this
      name is actually an indirection" fact only affects codegen at the
