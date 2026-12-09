@@ -78,7 +78,9 @@ committed here):
 - `FO_poly_ode` differs only in how reals are printed (`0 1 2` against `0.0 1.0 2.0`). SPEC.md
   does not fix a format. `tci` uses C's `%g`, which the other expected files with reals match;
   the Phase 6 runtime library will have to choose too.
-- `fibonacci` (n = 42) and `knights_tour` need more than 60 seconds in `tci`.
+- `knights_tour` differs only by a CRLF line ending in the expected file.
+- `fibonacci` asks for n = 42, still unfinished after 24 minutes in `tci`; n = 30 gives the
+  correct 832040.
 
 Clone with `-c core.autocrlf=false`; many `.input`/`.result` files there are symlinks, which
 Windows checks out as text files holding the target path.
