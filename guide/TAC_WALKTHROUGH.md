@@ -148,9 +148,8 @@ know a given base came from a literal rather than a declared variable.
 
 - **Non-local variable access.** A nested procedure reading an *enclosing* unit's local is
   emitted as a bare name, exactly like any other variable — no static/access-link mechanics at
-  the TAC level. This is genuinely untested as well as unimplemented: none of the 6 canonical
-  test files' nested procedures (`hanoi`/`move`, `BubbleSort`/`swap`) touch a variable outside
-  their own parameter list.
+  the TAC level. A backend must handle this: `reverse.pcl`'s `procedure reverse` writes the
+  top-level `r`.
 - **By-reference parameter representation.** Referenced as a bare name within its own unit (see
   above); the fact that it's "really" an indirection only changes codegen at the call site.
 - **Whole-array-to-array assignment.** `Semantic.assignment_compatible` legally allows `x := y`
@@ -218,9 +217,8 @@ generated, hand-traced, then deleted — same convention as every previous phase
 
 ## What's still unverified / known gaps
 
-- Non-local variable access and whole-array assignment (see "deferred to Phase 6" above) are
-  unimplemented *and* untested — no synthetic test was written for either, since getting them
-  right would mean partially designing Phase 6's addressing model first.
+- Non-local access has no addressing mechanism in the TAC, and whole-array assignment is not
+  generated at all (see "deferred to Phase 6" above).
 - The exact opcode mnemonics are this project's own invention, not confirmed against the
   course's actual lecture material (see the top of this document).
 - No optimization (Phase 5) has run — the TAC is intentionally naive/unoptimized (e.g.

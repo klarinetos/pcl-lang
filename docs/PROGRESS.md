@@ -215,9 +215,9 @@ targeted Symtab lookup, not a general pass. Call-site resolution (a name's by-re
 signature) reuses the same Symtab-walking shape Semantic already has, just without the
 validation logic, since the input is already known-valid by this point.
 
-Deliberately deferred to Phase 6, not solved here (and, for the first two, untested as well as
-unimplemented - no test exercises them): non-local variable access from a nested procedure (no
-static/access-link mechanics at the TAC level yet), a by-reference parameter's physical
+Deliberately deferred to Phase 6, not solved here: non-local variable access from a nested
+procedure (no static/access-link mechanics at the TAC level yet; `reverse.pcl` needs it), a
+by-reference parameter's physical
 representation (referenced as a bare name within its own unit; the indirection only matters at
 the call site), and whole-array-to-array assignment (legal per `Semantic.assignment_compatible`
 but has no TAC lowering - raises `Not_supported` rather than silently emitting something
