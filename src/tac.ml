@@ -161,6 +161,12 @@ let arith_mnemonic = function
 
 let is_relop = function Eq | Neq | Lt | Le | Gt | Ge -> true | _ -> false
 
+let rec has_call = function
+  | ECall _ -> true
+  | EIndex (a, b) | EBinop (_, a, b) -> has_call a || has_call b
+  | EDeref a | EAddr a | EUnop (_, a) -> has_call a
+  | EInt _ | EReal _ | EChar _ | EString _ | EBool _ | ENil | EId _ | EResult -> false
+
 (* A fresh string-literal constant (SPEC.md §5.1: each occurrence is its
    own array [n] of char object, auto-'\0'-terminated). "data" is a
    pseudo-op: a backend lowers it to a label in a constants section and
@@ -245,8 +251,7 @@ and gen_bool st (e : expr) ~(tl : string) ~(fl : string) : unit =
       emit st "label" None None (Some lmid);
       gen_bool st b ~tl ~fl
   | EBinop (op, a, b) when is_relop op ->
-      let va = gen_expr st a in
-      let vb = gen_expr st b in
+      let va, vb = gen_operands st a b in
       emit st (relop_mnemonic op) (Some va) (Some vb) (Some tl);
       emit st "jump" None None (Some fl)
   | _ ->
@@ -310,11 +315,27 @@ and gen_expr st (e : expr) : string =
   | EBinop ((And | Or), _, _) -> materialize_bool st e
   | EBinop (op, a, b) when is_relop op -> materialize_bool st e
   | EBinop (op, a, b) ->
-      let va = gen_expr st a in
-      let vb = gen_expr st b in
+      let va, vb = gen_operands st a b in
       let t = new_temp st in
       emit st (arith_mnemonic op) (Some va) (Some vb) (Some t);
       t
+
+(* Operands are evaluated left to right (SPEC.md §5.3). A variable's name
+   is only read when the instruction using it runs, so if the right
+   operand makes a call (which may assign that variable), copy the left
+   one into a temp first. *)
+and gen_operands st (a : expr) (b : expr) : string * string =
+  let va = gen_expr st a in
+  let is_variable = match va.[0] with 'a' .. 'z' | 'A' .. 'Z' -> true | _ -> false in
+  let va =
+    if is_variable && has_call b then begin
+      let t = new_temp st in
+      emit st ":=" (Some va) None (Some t);
+      t
+    end
+    else va
+  in
+  (va, gen_expr st b)
 
 (* One `par` instruction per actual argument, left to right (SPEC.md
    §5.4), immediately followed by `call`. A by-reference formal gets the
