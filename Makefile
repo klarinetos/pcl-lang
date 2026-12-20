@@ -27,10 +27,20 @@ AST_CMI = $(SRCDIR)/ast.cmi
 EXECUTABLE = pclc
 RUNTIME = libpclrt.a
 CC = gcc
+DEFAULT_RUNTIME = $(RUNTIME)
+WINCC = x86_64-w64-mingw32-gcc
+WINAR = x86_64-w64-mingw32-ar
+
+# A native Windows build: pclc.exe only ever needs the Windows runtime.
+ifeq ($(OS),Windows_NT)
+EXECUTABLE = pclc.exe
+DEFAULT_RUNTIME = libpclrt-win.a
+WINAR = ar
+endif
 
 .PHONY: all windows arm64 test clean distclean
 
-all: $(EXECUTABLE) $(RUNTIME)
+all: $(EXECUTABLE) $(DEFAULT_RUNTIME)
 
 # Downloads the course tests into test/ntua on first use.
 test: all
@@ -40,8 +50,8 @@ test: all
 windows: all libpclrt-win.a
 
 libpclrt-win.a: runtime/pclrt.c
-	x86_64-w64-mingw32-gcc -O2 -c -o runtime/pclrt-win.o $<
-	x86_64-w64-mingw32-ar rcs $@ runtime/pclrt-win.o
+	$(WINCC) -O2 -c -o runtime/pclrt-win.o $<
+	$(WINAR) rcs $@ runtime/pclrt-win.o
 
 # Runtime for "pclc --arm64-linux"; needs gcc-aarch64-linux-gnu.
 arm64: all libpclrt-arm64.a

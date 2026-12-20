@@ -51,7 +51,7 @@ run_one() {
   name=$(basename "$base")
   dir=$(mktemp -d "$WORK/XXXXXX")
   cp "$(resolve "$src")" "$dir/$name.pcl"
-  if ! timeout 60 "$ROOT/pclc" -o "$dir/a.out" "$dir/$name.pcl" > "$dir/log" 2>&1; then
+  if ! timeout 60 "$ROOT/pclc" -o "$dir/a.exe" "$dir/$name.pcl" > "$dir/log" 2>&1; then
     echo "FAIL $src (does not compile: $(head -1 "$dir/log" | sed 's|.*/||'))"
     return
   fi
@@ -59,7 +59,7 @@ run_one() {
   input=$(resolve "$base.input")
   [ -f "$input" ] || input=/dev/null
   result=$(resolve "$base.result")
-  timeout 120 "$dir/a.out" < "$input" > "$dir/out" 2> "$dir/log"
+  timeout 120 "$dir/a.exe" < "$input" > "$dir/out" 2> "$dir/log"
   local status=$?
   if [ $status -eq 0 ] && cmp -s <(tr -d '\r' < "$dir/out") <(tr -d '\r' < "$result"); then
     echo "PASS $src"

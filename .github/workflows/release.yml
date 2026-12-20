@@ -23,8 +23,15 @@ jobs:
             os: ubuntu-22.04-arm
           - name: macos-arm64
             os: macos-15
+          - name: windows-x86_64
+            os: windows-latest
     runs-on: ${{ matrix.os }}
     steps:
+      # make and the test data need the files exactly as committed.
+      - name: Keep Unix line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
 
       - name: Install tools (Linux)
@@ -39,21 +46,41 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ocaml
 
+      - name: Install OCaml (Windows)
+        if: runner.os == 'Windows'
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "4.14"
+
       - name: Build
+        if: runner.os != 'Windows'
         run: make
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: opam exec -- make
 
       - name: Build the Windows runtime
         if: matrix.name == 'linux-x86_64'
         run: make windows
 
       - name: Test
+        if: runner.os != 'Windows'
         run: make test
 
+      # Run from Git Bash without opam's environment, as a user would: only
+      # the runner's own MinGW-w64 gcc is on the PATH.
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash test/run_tests.sh
+
       - name: Package
+        shell: bash
         run: |
           dir=pcl-lang-${{ matrix.name }}
           mkdir -p "$dir/examples"
-          cp pclc libpclrt*.a README.md requirements.md "$dir"
+          cp pclc* libpclrt*.a README.md requirements.md "$dir"
           cp test/*.pcl "$dir/examples"
           tar -czf "$dir.tar.gz" "$dir"
 
