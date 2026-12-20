@@ -59,6 +59,9 @@ for f in $(pacman -Qlq "$crt" "$pthreads" | grep -E "^$root/lib/[^/]+\.[ao]$"); 
   copy "$f" "$triple/lib"
 done
 
+# gcc links this into every program; it comes from a package of its own.
+copy "$root/lib/default-manifest.o" "$triple/lib"
+
 # Our runtime, compiled against the headers that match those libraries.
 "$root/bin/gcc" -O2 -c -o pclrt-win.o runtime/pclrt.c
 rm -f "$dir"/libpclrt*.a
