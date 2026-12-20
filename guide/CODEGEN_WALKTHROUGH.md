@@ -60,3 +60,16 @@ stack is aligned to 16 bytes around the call.
 - Copying an array that is an element of another array (`m[1] := m[2]`), or arrays of unknown
   size, stops with an error.
 - Reals print with C's `%g`; SPEC.md does not fix a format.
+
+## Windows target (`codegen-o0-windows`)
+
+`pclc --windows program.pcl` writes a Windows `.exe` (default `a.exe`). `pclc` itself still
+runs in WSL. Build with `make windows`, which needs `gcc-mingw-w64-x86-64`.
+
+The differences are in the runtime calls (Win64 passes arguments in `rcx`/`rdx` and needs 32
+bytes of shadow space), frames of 4096 bytes or more are probed one page at a time, `main`
+preserves `rsi`/`rdi`, and the runtime uses 64-bit types explicitly because `long` is 32 bits
+on Windows.
+
+Verified with the same programs as Linux, run as native Windows processes: 34 of 35 course
+programs (the same formatting difference), the edge cases, and large stack frames.

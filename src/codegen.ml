@@ -10,7 +10,10 @@
      [rbp-...] locals and temporaries. A result comes back in rax.
    Main's variables are static (.bss). Calls into the C runtime follow
    System V. rax, rcx, xmm0, xmm1 are scratch; r10 walks static links and
-   r11 holds the address being accessed. *)
+   r11 holds the address being accessed.
+
+   With [windows] set, runtime calls follow the Win64 convention instead,
+   large frames are probed, and main preserves rsi/rdi. *)
 
 open Ast
 open Tac
@@ -21,6 +24,12 @@ type frame = {
   offsets : (string, int) Hashtbl.t; (* locals, temps, "result": rbp - offset *)
   size : int;
 }
+
+let windows = ref false
+
+(* Register for the i-th (0 or 1) integer argument of a runtime call. *)
+let arg_reg i =
+  if !windows then (if i = 0 then "rcx" else "rdx") else if i = 0 then "rdi" else "rsi"
 
 let out = Buffer.create 65536
 let ins op args = Printf.bprintf out "\t%s\t%s\n" op args
@@ -167,6 +176,7 @@ let store_real fr name =
 let c_call f =
   ins "mov" "rbx, rsp";
   ins "and" "rsp, -16";
+  if !windows then ins "sub" "rsp, 32"; (* shadow space *)
   ins "call" f;
   ins "mov" "rsp, rbx"
 
@@ -199,7 +209,7 @@ let call fr units (name : string) (args : typ list) (res : string option) =
             else ins "cvtsi2sd" "xmm0, qword ptr [rsp]";
             ins "add" "rsp, 8"
           end
-          else ins "pop" (if i = 0 then "rdi" else "rsi"))
+          else ins "pop" (arg_reg i))
         (List.rev args);
       c_call ("pcl_" ^ name);
       if hdr.hret = Some TReal then ins "movq" "rax, xmm0");
@@ -324,16 +334,16 @@ let quad fr units (pushed : typ list ref) (q : quad) =
       pushed := rest;
       call fr units (a1 ()) args q.res
   | "new" ->
-      ins "mov" ("rdi, " ^ a1 ());
+      ins "mov" (arg_reg 0 ^ ", " ^ a1 ());
       c_call "pcl_new";
       store fr (res ())
   | "newarr" ->
-      load fr (a2 ()) "rdi";
-      ins "imul" (Printf.sprintf "rdi, rdi, %s" (a1 ()));
+      load fr (a2 ()) (arg_reg 0);
+      ins "imul" (Printf.sprintf "%s, %s, %s" (arg_reg 0) (arg_reg 0) (a1 ()));
       c_call "pcl_new";
       store fr (res ())
   | "dispose" | "disposearr" ->
-      load fr (a1 ()) "rdi";
+      load fr (a1 ()) (arg_reg 0);
       c_call "pcl_dispose"
   | other -> failwith ("internal error: unknown opcode " ^ other)
 
@@ -355,7 +365,9 @@ let gen_unit units index (u : unit_info) (quads : quad list) =
   let used = ref 0 in
   if u.level > 0 then
     List.iter (fun (n, off) -> Hashtbl.replace offsets n off; used := max !used off) (local_offsets u)
-  else used := 8; (* main saves rbx, which our runtime calls use *)
+  (* main returns to C, so it saves what it changes of C's registers: rbx
+     (runtime calls), and on Windows rsi and rdi (array copies). *)
+  else used := if !windows then 24 else 8;
   let slot name t =
     used := !used + align8 (sizeof t);
     Hashtbl.replace offsets name !used
@@ -368,12 +380,33 @@ let gen_unit units index (u : unit_info) (quads : quad list) =
   label (unit_label u);
   ins "push" "rbp";
   ins "mov" "rbp, rsp";
-  if fr.size > 0 then ins "sub" (Printf.sprintf "rsp, %d" fr.size);
-  if u.level = 0 then ins "mov" "qword ptr [rbp-8], rbx";
+  if !windows && fr.size >= 4096 then begin
+    (* Windows grows the stack one guard page at a time, so touch each. *)
+    ins "mov" (Printf.sprintf "rax, %d" fr.size);
+    label (Printf.sprintf ".Lprobe%d" index);
+    ins "sub" "rsp, 4096";
+    ins "test" "qword ptr [rsp], rsp";
+    ins "sub" "rax, 4096";
+    ins "cmp" "rax, 4096";
+    ins "jae" (Printf.sprintf ".Lprobe%d" index);
+    ins "sub" "rsp, rax"
+  end
+  else if fr.size > 0 then ins "sub" (Printf.sprintf "rsp, %d" fr.size);
+  if u.level = 0 then begin
+    ins "mov" "qword ptr [rbp-8], rbx";
+    if !windows then begin
+      ins "mov" "qword ptr [rbp-16], rsi";
+      ins "mov" "qword ptr [rbp-24], rdi"
+    end
+  end;
   let pushed = ref [] in
   List.iter (quad fr units pushed) quads;
   if u.level = 0 then begin
     ins "mov" "rbx, qword ptr [rbp-8]";
+    if !windows then begin
+      ins "mov" "rsi, qword ptr [rbp-16]";
+      ins "mov" "rdi, qword ptr [rbp-24]"
+    end;
     ins "xor" "eax, eax"
   end
   else if u.ret <> None then begin
@@ -434,5 +467,5 @@ let generate (quads : quad list) (infos : unit_info list) : string =
             ins ".zero" (string_of_int (sizeof t)))
           u.locals)
     infos;
-  ins ".section" ".note.GNU-stack,\"\",@progbits";
+  if not !windows then ins ".section" ".note.GNU-stack,\"\",@progbits";
   Buffer.contents out

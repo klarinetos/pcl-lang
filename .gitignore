@@ -11,3 +11,4 @@ pclc
 a.out
 .claude/
 libpclrt.a
+libpclrt-win.a

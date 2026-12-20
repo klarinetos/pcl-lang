@@ -28,9 +28,16 @@ EXECUTABLE = pclc
 RUNTIME = libpclrt.a
 CC = gcc
 
-.PHONY: all clean distclean
+.PHONY: all windows clean distclean
 
 all: $(EXECUTABLE) $(RUNTIME)
+
+# Runtime for "pclc --windows"; needs gcc-mingw-w64-x86-64, so not in "all".
+windows: all libpclrt-win.a
+
+libpclrt-win.a: runtime/pclrt.c
+	x86_64-w64-mingw32-gcc -O2 -c -o runtime/pclrt-win.o $<
+	x86_64-w64-mingw32-ar rcs $@ runtime/pclrt-win.o
 
 # The standard library that compiled PCL programs link against.
 $(RUNTIME): runtime/pclrt.c
@@ -76,7 +83,7 @@ $(SRCDIR)/lexer.cmx: $(LEXER_ML) $(PARSER_CMI)
 clean:
 	$(RM) $(SRCDIR)/*.cmx $(SRCDIR)/*.cmi $(SRCDIR)/*.o
 	$(RM) $(LEXER_ML) $(PARSER_ML) $(PARSER_MLI)
-	$(RM) $(SRCDIR)/parser.output runtime/pclrt.o
+	$(RM) $(SRCDIR)/parser.output runtime/pclrt.o runtime/pclrt-win.o
 
 distclean: clean
-	$(RM) $(EXECUTABLE) $(RUNTIME)
+	$(RM) $(EXECUTABLE) $(RUNTIME) libpclrt-win.a

@@ -1,20 +1,22 @@
 (* pclc driver (docs/SPEC.md §9): parse, semantic-check, generate the
    intermediate code, then the x86-64 assembly, then link with the runtime
-   library. -O is accepted but does nothing yet. *)
+   library. -O is accepted but does nothing yet. --windows produces a
+   Windows program instead, using the mingw-w64 cross-compiler. *)
 
-let usage = "usage: pclc [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc -f < file.pcl"
+let usage = "usage: pclc [--windows] [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [--windows] -f < file.pcl"
 
 let die fmt = Printf.ksprintf (fun s -> prerr_endline ("pclc: " ^ s); exit 1) fmt
 
 type options = { mutable intermediate : bool; mutable final : bool; mutable output : string; mutable file : string option }
 
 let parse_args () =
-  let o = { intermediate = false; final = false; output = "a.out"; file = None } in
+  let o = { intermediate = false; final = false; output = ""; file = None } in
   let rec go = function
     | [] -> o
     | "-i" :: rest -> o.intermediate <- true; go rest
     | "-f" :: rest -> o.final <- true; go rest
     | "-O" :: rest -> go rest
+    | "--windows" :: rest -> Codegen.windows := true; go rest
     | "-o" :: f :: rest -> o.output <- f; go rest
     | a :: rest when a <> "" && a.[0] <> '-' && o.file = None -> o.file <- Some a; go rest
     | _ -> die "%s" usage
@@ -48,8 +50,14 @@ let write path text =
 
 (* libpclrt.a is built next to the pclc executable. *)
 let link asm output =
-  let runtime = Filename.concat (Filename.dirname Sys.executable_name) "libpclrt.a" in
-  let cmd = Filename.quote_command "gcc" [ "-o"; output; asm; runtime; "-lm" ] in
+  let windows = !Codegen.windows in
+  let library = if windows then "libpclrt-win.a" else "libpclrt.a" in
+  let runtime = Filename.concat (Filename.dirname Sys.executable_name) library in
+  let gcc = if windows then "x86_64-w64-mingw32-gcc" else "gcc" in
+  (* Windows gives 2 MB of stack by default; match Linux's 8. *)
+  let extra = if windows then [ "-static"; "-Wl,--stack,8388608" ] else [] in
+  let output = if output <> "" then output else if windows then "a.exe" else "a.out" in
+  let cmd = Filename.quote_command gcc ([ "-o"; output; asm; runtime; "-lm" ] @ extra) in
   if Sys.command cmd <> 0 then die "assembling/linking failed"
 
 let () =
