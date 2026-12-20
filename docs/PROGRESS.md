@@ -333,12 +333,7 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## Known Issues
 
-- `README.md` has stale/inaccurate setup instructions (references flex/bison, which this
-  project doesn't use — it's ocamllex/ocamlyacc per IMPLEMENTATION.md). The build actually
-  works now (Phases 1-2 done, `make && ./pclc test/hello.pcl` runs), so this is no longer
-  low priority — the PDF (§4) requires README to have accurate install/usage instructions
-  since that's what the instructor reads. Worth fixing for real soon, not just patching the
-  current placeholder.
+- None open for the README (install and usage instructions updated to match the compiler).
 
 ## TODOs
 
