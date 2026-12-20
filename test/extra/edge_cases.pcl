@@ -1,0 +1,101 @@
+program edge_cases;
+label L1;
+var t0, i : integer;
+    x : real;
+    b : boolean;
+    c : char;
+    m : array [3] of array [4] of integer;
+    s, s2 : array [8] of char;
+    ra : array [3] of real;
+    p : ^integer;
+    q : ^array of real;
+    fa : ^array [3] of integer;
+    pp : array [2] of ^integer;
+
+function half (r : real) : real;
+begin result := r / 2 end;
+
+procedure bump (var r : real; var ch : char; var f : boolean);
+begin r := r + 1; ch := 'z'; f := not f end;
+
+function add (a, b : integer) : integer;
+begin result := a + b end;
+
+procedure outer (n : integer);
+var v : integer;
+  procedure mid ();
+  var w : integer;
+    procedure leaf (k : integer);
+    begin
+      v := v + k; w := w + 1; t0 := t0 + 1;
+      if k > 1 then leaf(k - 1)
+    end;
+  begin
+    w := 0; leaf(n);
+    writeInteger(w); writeChar(' ')
+  end;
+begin
+  v := 0; mid();
+  writeInteger(v); writeChar('\n')
+end;
+
+procedure first ();
+  procedure helper (); begin writeString("first ") end;
+begin helper() end;
+
+procedure second ();
+  procedure helper (); begin writeString("second\n") end;
+begin helper() end;
+
+procedure late ();
+var y : integer;
+  procedure set (); begin t0 := 7 end;
+var t0 : integer;
+begin t0 := 1; set(); writeInteger(t0); writeChar('\n') end;
+
+function abs (n : integer) : integer;
+begin result := 99 end;
+
+function change () : integer;
+begin i := 100; result := 1 end;
+
+begin
+  t0 := 10;
+  writeInteger((1 + 2) + t0); writeChar('\n');
+  i := 0;
+  L1: i := i + 1;
+  if i < 3 then goto L1;
+  writeInteger(i); writeChar('\n');
+  writeInteger(add(1, add(add(2, 3), 4))); writeChar('\n');
+  x := 7;
+  writeReal(x); writeChar(' ');
+  writeReal(half(5)); writeChar(' ');
+  writeReal(-x + 1 * 2); writeChar(' ');
+  writeReal(sqrt(16)); writeChar(' ');
+  writeBoolean(x > 6); writeChar('\n');
+  c := 'a'; b := false;
+  bump(x, c, b);
+  writeReal(x); writeChar(c); writeBoolean(b); writeChar('\n');
+  m[2][3] := 5; m[0][0] := 1;
+  writeInteger(m[2][3] + m[0][0]); writeChar('\n');
+  s := "abcdefg"; s2 := s; s2[0] := 'X';
+  writeString(s); writeString(s2); writeChar('\n');
+  ra[1] := 3; writeReal(ra[1] / 2); writeChar('\n');
+  outer(4);
+  writeInteger(t0); writeChar('\n');
+  first(); second(); late();
+  writeInteger(abs(-5)); writeChar('\n');
+  i := 1;
+  writeInteger(i + change()); writeChar('\n');
+  new p; p^ := 41; p^ := p^ + 1;
+  writeInteger(p^); writeChar(' ');
+  writeBoolean(p <> nil); writeChar(' ');
+  dispose p;
+  writeBoolean(p = nil); writeChar('\n');
+  new [5] q; q^[4] := 2; writeReal(q^[4] * q^[4]); writeChar('\n'); dispose [] q;
+  new fa; fa^[2] := 8; writeInteger(fa^[2]); writeChar('\n'); dispose fa;
+  new pp[1]; pp[1]^ := 6; writeInteger(pp[1]^); writeChar('\n'); dispose pp[1];
+  writeInteger(-7 div 2); writeChar(' '); writeInteger(-7 mod 2); writeChar('\n');
+  writeInteger(round(2.5)); writeInteger(round(-2.5)); writeInteger(trunc(-2.5));
+  writeInteger(ord('A')); writeChar(chr(66)); writeChar('\n')
+end.

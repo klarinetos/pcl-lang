@@ -1,0 +1,4 @@
+# Shell scripts and test data must keep Unix line endings.
+*.sh text eol=lf
+*.input text eol=lf
+*.result text eol=lf

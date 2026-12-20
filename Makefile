@@ -28,9 +28,13 @@ EXECUTABLE = pclc
 RUNTIME = libpclrt.a
 CC = gcc
 
-.PHONY: all windows arm64 clean distclean
+.PHONY: all windows arm64 test clean distclean
 
 all: $(EXECUTABLE) $(RUNTIME)
+
+# Downloads the course tests into test/ntua on first use.
+test: all
+	bash test/run_tests.sh
 
 # Runtime for "pclc --windows"; needs gcc-mingw-w64-x86-64, so not in "all".
 windows: all libpclrt-win.a

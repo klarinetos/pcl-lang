@@ -1,0 +1,24 @@
+program big;
+var g : array [300000] of integer;
+    i : integer;
+
+procedure deep (n : integer);
+var a : array [2000] of integer;
+    i : integer;
+    s : array [3] of char;
+begin
+  i := 0;
+  while i < 2000 do begin a[i] := n; i := i + 1 end;
+  s := "ok";
+  if n > 0 then deep(n - 1)
+  else begin writeString(s); writeChar(' '); writeInteger(a[0] + a[1999]) end
+end;
+
+begin
+  deep(100);
+  i := 299999;
+  g[i] := 5000000000;
+  writeChar(' ');
+  writeInteger(g[i]);
+  writeChar('\n')
+end.

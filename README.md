@@ -66,6 +66,18 @@ make distclean  # also removes pclc and the runtime libraries
 
 `pclc` looks for the runtime library in its own directory, so keep them together.
 
+## Testing
+
+```bash
+make test
+```
+
+Compiles and runs the programs in `test/` and the course's test programs, comparing each
+output with its `.result` file, and checks that the course's erroneous programs are rejected.
+The first run downloads the course tests from
+[kostis/ntua_compilers](https://github.com/kostis/ntua_compilers) into `test/ntua/`
+(needs `git` and a network connection). They are not part of this repository.
+
 ## Usage
 
 ```bash

@@ -13,3 +13,5 @@ a.out
 libpclrt.a
 libpclrt-win.a
 libpclrt-arm64.a
+test/ntua/
+runtime/*.o
