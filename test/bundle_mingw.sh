@@ -5,7 +5,8 @@
 #   <dir>/libpclrt-win.a the runtime, built with that same toolchain
 #   <sources>/           the source archive of every MSYS2 package copied from,
 #                        which the GPL requires us to offer with the binaries
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "bundle_mingw.sh failed at line $LINENO: $BASH_COMMAND"' ERR
 dir=$1
 sources=$2
 root=/ucrt64
@@ -79,7 +80,9 @@ packages=$( (xargs pacman -Qqo < "$used"; pacman -Qqo "$root/lib/gcc/$triple/$ve
 } > "$dest/SOURCES.txt"
 # GCC's license texts ship with its runtime library package.
 for package in $packages $(pacman -Qq | grep -E -- '-(gcc-libs|libgcc)$'); do
-  pacman -Qlq "$package" | grep -E "^$root/share/licenses/.*[^/]$" | while read -r f; do
+  files=$(pacman -Qlq "$package" | grep -E "^$root/share/licenses/.*[^/]$" || true)
+  [ -n "$files" ] || echo "note: $package installs no license file"
+  for f in $files; do
     target=$dest/licenses/${f#"$root/share/licenses/"}
     mkdir -p "$(dirname "$target")"
     cp "$f" "$target"
