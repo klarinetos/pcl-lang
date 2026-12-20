@@ -1,5 +1,7 @@
 # Build requirements
 
+These are for building `pclc` from source. The prebuilt downloads need less; see the README.
+
 `pclc` is written in OCaml. Each target also needs a C toolchain to build the runtime library
 and to assemble and link your programs.
 

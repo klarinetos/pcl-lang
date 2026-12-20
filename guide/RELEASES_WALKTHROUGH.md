@@ -21,8 +21,8 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-Watch it under the repository's **Actions** tab, or with `gh run watch`. When all three builds
-pass, the release appears under **Releases** with one `.tar.gz` per platform. If any build
+Watch it under the repository's **Actions** tab, or with `gh run watch`. When every job
+passes, the release appears under **Releases** with the downloads for each platform. If anything
 fails, nothing is published.
 
 A version number is `major.minor.patch`. While it starts with `0.`, anything may still change;
@@ -32,20 +32,33 @@ raise the middle number for new features and the last one for bug fixes.
 
 The `build` job runs once per row of its `matrix`:
 
-| Name | Machine | `pclc` compiles for |
+| Name | Machine | Packages |
 |---|---|---|
-| `linux-x86_64` | `ubuntu-22.04` | x86-64 Linux, and Windows with `--windows` |
-| `linux-arm64` | `ubuntu-22.04-arm` | ARM64 Linux |
-| `macos-arm64` | `macos-15` (Apple Silicon) | ARM64 macOS |
+| `linux-x86_64` | `ubuntu-22.04` | `.tar.gz`, `.deb` |
+| `linux-arm64` | `ubuntu-22.04-arm` | `.tar.gz`, `.deb` |
+| `macos-arm64` | `macos-15` (Apple Silicon) | `.tar.gz` |
+| `windows-x86_64` | `windows-latest` | `.zip` |
 
-Each one installs OCaml, runs `make` and `make test`, packs `pclc`, the runtime library, the
-README and the examples into a `.tar.gz`, and uploads it as an *artifact* (a file kept with the
-run). The `release` job starts only for tags and only after every build succeeded
-(`needs: build`). It downloads the artifacts and calls `gh release create`. It is the only job
-allowed to write to the repository.
+Each one builds `pclc`, runs the tests, packages it, then **unpacks the package and uses it**.
+On Windows that last step runs with no `gcc` of the machine's own.
+
+The `check-linux` job installs each `.deb` on Debian and Ubuntu containers that have no `gcc`,
+so `apt` must fetch it, and tries the archive there too.
+
+The `release` job runs only for tags, after everything else succeeded. It writes `SHA256SUMS`,
+creates a build attestation and publishes. It is the only job allowed to write to the
+repository.
 
 Ubuntu 22.04 is deliberately not the newest: a program built on an older Linux runs on newer
 ones, but not the other way round.
+
+## The Windows bundle
+
+`test/bundle_mingw.sh` copies the assembler, linker and libraries from a fresh MSYS2
+installation into `mingw/`, where `pclc.exe` looks first. Several of them are GPL, which
+requires offering their source code: the script records each MSYS2 package it copied from,
+downloads that exact version's source archive, includes the license texts, and the release
+attaches the archives. If a source or a required license is missing, the build fails.
 
 ## One `pclc` per platform
 
@@ -65,7 +78,7 @@ cd pcl-lang-linux-x86_64
 `gcc` is still needed, because `pclc` uses it to assemble and link. Keep `libpclrt.a` next to
 `pclc`.
 
-- **Windows:** there is no Windows `pclc`. Use the Linux x86-64 download inside WSL.
+- **Windows:** unzip and run `pclc.exe`; nothing else is needed.
 - **macOS:** the files are not signed, so macOS may refuse to run a browser download. Remove the
   mark with `xattr -dr com.apple.quarantine pcl-lang-macos-arm64`. `gcc` comes from
   `xcode-select --install`.
@@ -77,5 +90,7 @@ gh run list
 gh run view <run id> --log-failed
 ```
 
-Fix it, commit and push. To redo a release whose tag points at a broken commit, make a new
-version number instead of moving the tag: someone may already have the old one.
+Fix it, commit and push. A new version number is the clean way to fix a published release,
+because someone may already have the old files. `v0.1.0` was nevertheless replaced once, early
+on: moving a tag (`git tag -f`, `git push -f origin <tag>`) makes the workflow overwrite that
+release's files.

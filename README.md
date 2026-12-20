@@ -16,10 +16,31 @@ This compiler implements the PCL language specification for NTUA's Compilers cou
 
 ## Download
 
-Prebuilt `pclc` for Linux (x86-64 and ARM64) and macOS (Apple Silicon) is on the
-[releases page](https://github.com/klarinetos/pcl-lang/releases). Unpack it and run
-`./pclc examples/hello.pcl && ./a.out`; you still need `gcc` (on macOS,
-`xcode-select --install`). On Windows, use the Linux x86-64 download inside WSL.
+Prebuilt `pclc` is on the [releases page](https://github.com/klarinetos/pcl-lang/releases). You do not need OCaml.
+
+| System | File | Also needed |
+|---|---|---|
+| Debian, Ubuntu | `pcl-lang-linux-x86_64.deb` or `-arm64.deb` | nothing: `apt` installs `gcc` |
+| Other Linux | `pcl-lang-linux-x86_64.tar.gz` or `-arm64.tar.gz` | `gcc` |
+| macOS (Apple Silicon) | `pcl-lang-macos-arm64.tar.gz` | `xcode-select --install` |
+| Windows x86-64 | `pcl-lang-windows-x86_64.zip` | nothing |
+
+Debian and Ubuntu:
+
+```bash
+curl -LO https://github.com/klarinetos/pcl-lang/releases/latest/download/pcl-lang-linux-x86_64.deb
+sudo apt install ./pcl-lang-linux-x86_64.deb
+pclc hello.pcl && ./a.out
+```
+
+Otherwise unpack the archive, keep its contents together, and add the folder to your `PATH`.
+
+The Windows zip includes an assembler, linker and libraries from
+[MSYS2](https://www.msys2.org) in `mingw/`, under their own licenses; their source archives are
+the `mingw-w64-*.src.tar.zst` files of the same release.
+
+Each release has a `SHA256SUMS` file, and you can check that a download was built by this
+repository's workflow with `gh attestation verify <file> --repo klarinetos/pcl-lang`.
 
 ## Installation
 
@@ -157,6 +178,10 @@ pcl-lang/
 ├── requirements.md
 └── Makefile
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
 
 ## Authors
 
