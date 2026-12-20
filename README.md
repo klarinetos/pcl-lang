@@ -1,39 +1,24 @@
 # pcl-lang
 
 A compiler for the PCL programming language, written in OCaml. It generates assembly directly
-(no LLVM).
+(no LLVM), for Linux, macOS and Windows, on x86-64 and ARM64.
 
-## About PCL
+PCL is a statically-typed, procedural language with Pascal-like syntax: basic types (`integer`,
+`real`, `boolean`, `char`), arrays, pointers and dynamic memory, nested procedures and
+functions with recursion, and a small standard library. This compiler implements the PCL
+specification for NTUA's Compilers course.
 
-PCL is a statically-typed, procedural language with Pascal-like syntax. It features:
-- Basic types: `integer`, `real`, `boolean`, `char`
-- Arrays (fixed and dynamic size)
-- Pointers and dynamic memory management
-- Nested functions and procedures with recursion
-- Standard I/O and math library functions
-
-This compiler implements the PCL language specification for NTUA's Compilers course.
-
-## Download
-
-You do not need OCaml, or to build anything. Pick your system below. All files are on the
-[releases page](https://github.com/klarinetos/pcl-lang/releases).
-
-Afterwards, check it works. Save this as `hello.pcl`:
-
-```
+```pcl
 program hello;
 begin
   writeString("Hello, world!\n")
 end.
 ```
 
-then compile and run it (on Windows the program is `a.exe`, not `a.out`):
+## Install
 
-```bash
-pclc hello.pcl
-./a.out
-```
+You do not need OCaml, or to build anything. All files are on the
+[releases page](https://github.com/klarinetos/pcl-lang/releases).
 
 ### macOS (Apple Silicon and Intel)
 
@@ -103,114 +88,33 @@ You can check that a file was built by this repository's workflow with
 `gh attestation verify <file> --repo klarinetos/pcl-lang`. GitHub also shows each file's
 SHA-256 digest on the release page.
 
-## Installation
+## Use
 
-You need OCaml 4.14 or newer (with `ocamllex` and `ocamlyacc`, which come with it), `make` and
-`gcc`. No opam packages are needed. Extra packages for other targets are listed in
-[requirements.md](requirements.md).
-
-### Linux (Ubuntu)
+Save the program above as `hello.pcl`, then:
 
 ```bash
-sudo apt update
-sudo apt install ocaml make gcc
+pclc hello.pcl
+./a.out          # on Windows: .\a.exe
 ```
 
-### Windows
-
-Everything is built and run inside **WSL2** (Windows Subsystem for Linux). The repo can be
-anywhere on your machine.
-
-1. Open PowerShell *as Administrator* and run `wsl --install -d Ubuntu` (skip this if
-   `wsl --list` already shows Ubuntu). Reboot if asked, then open the **Ubuntu** app once to
-   choose a Linux username and password.
-2. In the Ubuntu app, run the two `apt` commands from the Linux section above.
-3. In PowerShell, in the repo folder, prefix commands with `wsl`:
-
-   ```powershell
-   wsl make
-   wsl ./pclc test/hello.pcl
-   wsl ./a.out
-   ```
-
-`pclc` is a Linux program, so always run it through `wsl`. To produce programs that run on
-Windows itself, see [Targets](#targets).
-
-### macOS
-
-```bash
-xcode-select --install
-brew install ocaml
-```
-
-## Building
-
-```bash
-make            # builds pclc and the runtime library libpclrt.a
-make clean      # removes intermediate files, keeps pclc and libpclrt.a
-make distclean  # also removes pclc and the runtime libraries
-```
-
-`pclc` looks for the runtime library in its own directory, so keep them together.
-
-## Testing
-
-```bash
-make test
-```
-
-Compiles and runs the programs in `test/` and the course's test programs, comparing each
-output with its `.result` file, and checks that the course's erroneous programs are rejected.
-The first run downloads the course tests from
-[kostis/ntua_compilers](https://github.com/kostis/ntua_compilers) into `test/ntua/`
-(needs `git` and a network connection). They are not part of this repository.
-
-## Usage
-
-```bash
-./pclc program.pcl
-./a.out
-```
-
-Compiling `program.pcl` produces:
-- `program.imm` - intermediate code (quadruples), next to the source
-- `program.asm` - x86-64 assembly (or the chosen target's), next to the source
-- `a.out` - the executable, in the current directory
+Compiling `hello.pcl` produces:
+- `hello.imm` - intermediate code (quadruples), next to the source
+- `hello.asm` - assembly for your system, next to the source
+- `a.out` (`a.exe` on Windows) - the executable, in the current directory
 
 Options:
 
 ```bash
-./pclc -o name program.pcl    # name the executable
-./pclc -O program.pcl         # accepted, but no optimizations are implemented yet
-./pclc -i < program.pcl       # print intermediate code to stdout
-./pclc -f < program.pcl       # print assembly to stdout
+pclc -o name hello.pcl    # name the executable
+pclc -O hello.pcl         # accepted, but no optimizations are implemented yet
+pclc -i < hello.pcl       # print intermediate code to stdout
+pclc -f < hello.pcl       # print assembly to stdout
 ```
 
-The exit code is 0 on success and non-zero if compilation fails.
-
-## Targets
-
-| Target | Build | Compile a program |
-|---|---|---|
-| Linux x86-64 (default) | `make` | `./pclc program.pcl` |
-| Windows x86-64 (`.exe`) | `make windows` | `./pclc --windows program.pcl` |
-| Linux ARM64 (cross-compiled from x86-64) | `make arm64` | `./pclc --arm64-linux program.pcl` |
-| macOS Apple Silicon | `make` on the Mac | `./pclc program.pcl` |
-| macOS Intel | `make` on the Mac | `./pclc program.pcl` |
-
-On ARM64 Linux and on either kind of Mac, `make` and a plain `./pclc program.pcl` compile for that
-machine.
-
-## Example
-
-```pcl
-program hello;
-begin
-  writeString("Hello, world!\n")
-end.
-```
-
-More examples are in `test/`.
+By default `pclc` compiles for the machine it runs on. `--windows`, `--mac`, `--mac-intel` and
+`--arm64-linux` choose another target, which can need extra tools; see
+[BUILDING.md](BUILDING.md#targets). The exit code is 0 on success and non-zero if compilation
+fails. More example programs are in [test/](test/).
 
 ## Limitations
 
@@ -219,27 +123,11 @@ More examples are in `test/`.
 - Copying an array that is an element of another array (`m[1] := m[2]`) is not supported.
 - `writeReal` prints in C's `%g` format.
 
-## Project structure
+## Developing
 
-```
-pcl-lang/
-├── src/
-│   ├── lexer.mll          # Lexical analyzer (ocamllex)
-│   ├── parser.mly         # Syntax analyzer (ocamlyacc)
-│   ├── ast.ml             # Syntax tree
-│   ├── symtab.ml          # Symbol table
-│   ├── semantic.ml        # Semantic analysis
-│   ├── tac.ml             # Intermediate code generation
-│   ├── codegen.ml         # x86-64 code generation (Linux and Windows)
-│   ├── codegen_arm64.ml   # ARM64 code generation
-│   └── main.ml            # Command line
-├── runtime/pclrt.c        # Standard library
-├── test/                  # Example programs
-├── guide/                 # Explanations of each phase
-├── docs/                  # Language spec and progress notes
-├── requirements.md
-└── Makefile
-```
+To build `pclc` from source, run the tests, or see how the code is laid out, read
+[BUILDING.md](BUILDING.md). The language itself is described in [docs/SPEC.md](docs/SPEC.md),
+and [guide/](guide/) explains each compiler phase.
 
 ## License
 
