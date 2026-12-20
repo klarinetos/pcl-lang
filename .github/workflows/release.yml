@@ -82,12 +82,18 @@ jobs:
           mkdir -p "$dir/examples"
           cp pclc* libpclrt*.a README.md requirements.md "$dir"
           cp test/*.pcl "$dir/examples"
-          tar -czf "$dir.tar.gz" "$dir"
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "$dir.zip" "$dir"
+          else
+            tar -czf "$dir.tar.gz" "$dir"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: pcl-lang-${{ matrix.name }}
-          path: pcl-lang-${{ matrix.name }}.tar.gz
+          path: |
+            pcl-lang-${{ matrix.name }}.tar.gz
+            pcl-lang-${{ matrix.name }}.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -95,14 +101,29 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write # both needed to sign the build attestation
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
 
+      - name: Checksums
+        run: sha256sum pcl-lang-* > SHA256SUMS
+
+      - name: Attest that these files were built here
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: pcl-lang-*
+
+      # If the tag was moved to redo a release, replace its files.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" *.tar.gz
-          --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" pcl-lang-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" pcl-lang-* SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+          fi

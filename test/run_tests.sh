@@ -30,6 +30,10 @@ fi
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# On Windows, pclc.exe cannot open the shell's /tmp/... paths.
+if command -v cygpath > /dev/null; then
+  WORK=$(cygpath -m "$WORK")
+fi
 export ROOT WORK
 
 # Where symlinks are unsupported, git checks them out as files holding the path.

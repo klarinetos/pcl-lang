@@ -337,6 +337,8 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## TODOs
 
+- Installers for the releases (Homebrew formula, `.deb`, Windows `.msi`); for now they are
+  plain archives.
 - Optimize tail recursion
 - Better error messages
 
