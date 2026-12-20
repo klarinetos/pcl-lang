@@ -21,15 +21,22 @@ copy() {
   echo "$1" >> "$used"
 }
 
-libexec=libexec/gcc/$triple/$version
+# Where gcc keeps its linker wrapper differs between builds, so ask it.
+shopt -s nullglob
+collect2=$(cygpath -u "$("$root/bin/gcc" -print-prog-name=collect2)")
+[[ $collect2 == */* ]] || collect2=$collect2.exe
+[ -f "$collect2" ] || collect2=$collect2.exe
+libexec=$(cd "$(dirname "$collect2")" && pwd)
+libexec=${libexec#"$root/"}
+echo "collect2 is in $libexec"
 programs=("$root/bin/gcc.exe" "$root/bin/as.exe" "$root/bin/ld.exe"
-  "$root/$libexec/collect2.exe" "$root/$libexec"/*.dll)
+  "$collect2" "$root/$libexec"/*.dll)
 copy "$root/bin/gcc.exe" bin
 for tool in as ld; do
   copy "$root/bin/$tool.exe" bin
   copy "$root/bin/$tool.exe" "$triple/bin"
 done
-copy "$root/$libexec/collect2.exe" "$libexec"
+copy "$collect2" "$libexec"
 for f in "$root/$libexec"/*.dll; do copy "$f" "$libexec"; done
 
 # The DLLs those programs load, next to each of them.
