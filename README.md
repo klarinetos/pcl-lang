@@ -23,6 +23,7 @@ Prebuilt `pclc` is on the [releases page](https://github.com/klarinetos/pcl-lang
 | Debian, Ubuntu | `pcl-lang-linux-x86_64.deb` or `-arm64.deb` | nothing: `apt` installs `gcc` |
 | Other Linux | `pcl-lang-linux-x86_64.tar.gz` or `-arm64.tar.gz` | `gcc` |
 | macOS (Apple Silicon) | `pcl-lang-macos-arm64.tar.gz` | `xcode-select --install` |
+| macOS (Intel) | `pcl-lang-macos-x86_64.tar.gz` | `xcode-select --install` |
 | Windows x86-64 | `pcl-lang-windows-x86_64-setup.exe` (installer) | nothing |
 | Windows x86-64, without installing | `pcl-lang-windows-x86_64.zip` | nothing |
 
@@ -47,7 +48,7 @@ You can check that a download was built by this repository's workflow with
 `gh attestation verify <file> --repo klarinetos/pcl-lang`. GitHub also shows each file's
 SHA-256 digest on the release page.
 
-With [Homebrew](https://brew.sh), on an Apple Silicon Mac or on Linux:
+With [Homebrew](https://brew.sh), on a Mac or on Linux:
 
 ```bash
 brew install klarinetos/tap/pclc
@@ -86,7 +87,7 @@ anywhere on your machine.
 `pclc` is a Linux program, so always run it through `wsl`. To produce programs that run on
 Windows itself, see [Targets](#targets).
 
-### macOS (Apple Silicon)
+### macOS
 
 ```bash
 xcode-select --install
@@ -146,8 +147,9 @@ The exit code is 0 on success and non-zero if compilation fails.
 | Windows x86-64 (`.exe`) | `make windows` | `./pclc --windows program.pcl` |
 | Linux ARM64 (cross-compiled from x86-64) | `make arm64` | `./pclc --arm64-linux program.pcl` |
 | macOS Apple Silicon | `make` on the Mac | `./pclc program.pcl` |
+| macOS Intel | `make` on the Mac | `./pclc program.pcl` |
 
-On ARM64 Linux and on Apple Silicon, `make` and a plain `./pclc program.pcl` compile for that
+On ARM64 Linux and on either kind of Mac, `make` and a plain `./pclc program.pcl` compile for that
 machine.
 
 ## Example

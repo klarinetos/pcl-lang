@@ -37,6 +37,7 @@ The `build` job runs once per row of its `matrix`:
 | `linux-x86_64` | `ubuntu-22.04` | `.tar.gz`, `.deb` |
 | `linux-arm64` | `ubuntu-22.04-arm` | `.tar.gz`, `.deb` |
 | `macos-arm64` | `macos-15` (Apple Silicon) | `.tar.gz` |
+| `macos-x86_64` | `macos-15-intel` | `.tar.gz` |
 | `windows-x86_64` | `windows-latest` | `.zip`, setup wizard |
 
 Each one builds `pclc`, runs the tests, packages it, then **unpacks the package and uses it**.

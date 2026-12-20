@@ -363,7 +363,7 @@ git-ignored `test/ntua/`). Result: 77 pass and 1 differs only in how reals are p
 ## Releases (not part of the course requirements)
 
 `.github/workflows/release.yml` builds and tests on x86-64 Linux, ARM64 Linux, Apple Silicon
-and Windows on every push to `main`/`releases`, and publishes on a `v*` tag: archives, `.deb`
+Intel Macs and Windows on every push to `main`/`releases`, and publishes on a `v*` tag: archives, `.deb`
 packages, a Windows zip and setup wizard (with a bundled MSYS2 assembler and linker, their
 licenses and sources) and a build attestation. Homebrew: `klarinetos/homebrew-tap`. MIT licensed. See
 `guide/RELEASES_WALKTHROUGH.md`.
@@ -379,5 +379,3 @@ licenses and sources) and a build attestation. Homebrew: `klarinetos/homebrew-ta
 **Next Steps:**
 1. Phase 5: optimizations under `-O`.
 2. Remaining gaps in `guide/CODEGEN_WALKTHROUGH.md` (runtime checks, some array copies).
-3. Intel Mac: code is on the `macos-x86` branch, never assembled or run; add a
-   `macos-15-intel` build to test it before merging.
