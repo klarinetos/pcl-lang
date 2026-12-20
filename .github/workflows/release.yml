@@ -83,10 +83,31 @@ jobs:
           cp pclc* libpclrt*.a README.md requirements.md "$dir"
           cp test/*.pcl "$dir/examples"
           if [ "$RUNNER_OS" = Windows ]; then
+            bash test/bundle_mingw.sh "$dir"
             7z a "$dir.zip" "$dir"
           else
             tar -czf "$dir.tar.gz" "$dir"
           fi
+
+      # The zip must work on a machine with no gcc of its own.
+      - name: Try the Windows zip without MinGW on the PATH
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir unpacked && cd unpacked
+          7z x ../pcl-lang-${{ matrix.name }}.zip > /dev/null
+          cd pcl-lang-${{ matrix.name }}
+          export PATH=/usr/bin
+          if command -v gcc x86_64-w64-mingw32-gcc; then echo "gcc still on PATH"; exit 1; fi
+          for p in ../../test/*.pcl ../../test/extra/*.pcl; do
+            base=${p%.pcl}
+            input=$base.input
+            [ -f "$input" ] || input=/dev/null
+            cp "$p" t.pcl
+            ./pclc.exe -o t.exe t.pcl
+            ./t.exe < "$input" | tr -d '\r' | cmp - <(tr -d '\r' < "$base.result")
+            echo "ok $p"
+          done
 
       - uses: actions/upload-artifact@v4
         with:

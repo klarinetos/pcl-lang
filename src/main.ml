@@ -76,7 +76,8 @@ let write path text =
     close_out oc
   with Sys_error msg -> die "%s" msg
 
-(* libpclrt.a is built next to the pclc executable. *)
+(* libpclrt.a is built next to the pclc executable. The Windows release also
+   ships an assembler and linker there, in mingw/. *)
 let link asm output =
   (* On a Mac, the native "make" builds libpclrt.a for ARM and "gcc" is
      clang, so only the cross targets need their own names. *)
@@ -84,7 +85,10 @@ let link asm output =
     match !target with
     | X86_linux | Arm_mac -> ("gcc", "libpclrt.a", [])
     (* Windows gives 2 MB of stack by default; match Linux's 8. *)
-    | Windows -> ("x86_64-w64-mingw32-gcc", "libpclrt-win.a", [ "-static"; "-Wl,--stack,8388608" ])
+    | Windows ->
+        let bundled = Filename.concat (Filename.dirname Sys.executable_name) "mingw/bin/gcc.exe" in
+        let gcc = if Sys.win32 && Sys.file_exists bundled then bundled else "x86_64-w64-mingw32-gcc" in
+        (gcc, "libpclrt-win.a", [ "-static"; "-Wl,--stack,8388608" ])
     | Arm_linux when host = Arm_linux -> ("gcc", "libpclrt.a", [])
     | Arm_linux -> ("aarch64-linux-gnu-gcc", "libpclrt-arm64.a", [ "-static" ])
   in
