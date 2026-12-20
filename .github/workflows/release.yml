@@ -106,6 +106,15 @@ jobs:
             tar -czf "$dir.tar.gz" "$dir"
           fi
 
+      - name: Build the .deb
+        if: runner.os == 'Linux'
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) version=${GITHUB_REF_NAME#v} ;;
+            *) version=0.0.0 ;;
+          esac
+          bash packaging/make_deb.sh "$version" pcl-lang-${{ matrix.name }}.deb
+
       - name: Try the packaged download
         if: runner.os != 'Windows'
         run: |
@@ -131,6 +140,7 @@ jobs:
           path: |
             pcl-lang-${{ matrix.name }}.tar.gz
             pcl-lang-${{ matrix.name }}.zip
+            pcl-lang-${{ matrix.name }}.deb
 
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
@@ -153,16 +163,23 @@ jobs:
     runs-on: ${{ matrix.target.os }}
     container: ${{ matrix.image }}
     steps:
-      - name: Install gcc, the one requirement
-        run: apt-get update && apt-get install -y gcc libc6-dev
-
       - uses: actions/checkout@v4
 
       - uses: actions/download-artifact@v4
         with:
           name: pcl-lang-${{ matrix.target.name }}
 
-      - name: Try the download
+      # The containers have no gcc: apt has to bring it in with the package.
+      - name: Install the .deb and use it
+        run: |
+          if command -v gcc; then echo "gcc already present"; exit 1; fi
+          apt-get update
+          apt-get install -y --no-install-recommends ./pcl-lang-${{ matrix.target.name }}.deb
+          cp test/hello.pcl /tmp/hello.pcl
+          pclc -o /tmp/hello /tmp/hello.pcl
+          /tmp/hello | cmp - test/hello.result
+
+      - name: Try the archive download
         run: |
           tar -xzf pcl-lang-${{ matrix.target.name }}.tar.gz
           bash test/try_package.sh pcl-lang-${{ matrix.target.name }}
