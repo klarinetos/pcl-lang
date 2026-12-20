@@ -1,44 +1,94 @@
 #!/bin/bash
-# Copies into <dir>/mingw what pclc.exe needs from the MinGW-w64 installation
-# whose gcc is on the PATH: the gcc driver, assembler, linker and libraries,
-# but not the C/C++ compilers or headers (pclc only assembles and links).
-set -e
-dest=$1/mingw
-gcc=$(command -v x86_64-w64-mingw32-gcc)
-bin=$(dirname "$gcc")
-root=$(dirname "$bin")
-triple=$("$gcc" -dumpmachine)
-version=$("$gcc" -dumpversion)
+# Run in an MSYS2 UCRT64 shell. Completes the Windows package in <dir> so that
+# pclc.exe needs no MinGW installed:
+#   <dir>/mingw          assembler, linker and libraries, with their licenses
+#   <dir>/libpclrt-win.a the runtime, built with that same toolchain
+#   <sources>/           the source archive of every MSYS2 package copied from,
+#                        which the GPL requires us to offer with the binaries
+set -euo pipefail
+dir=$1
+sources=$2
+root=/ucrt64
+dest=$dir/mingw
+triple=$($root/bin/gcc -dumpmachine)
+version=$($root/bin/gcc -dumpversion)
+used=$(mktemp)
 
-mkdir -p "$dest/bin" "$dest/$triple/bin" "$dest/$triple/lib" \
-  "$dest/lib/gcc/$triple/$version" "$dest/libexec/gcc/$triple/$version"
-cp "$bin/gcc.exe" "$bin/as.exe" "$bin/ld.exe" "$dest/bin"
-cp "$bin"/*.dll "$dest/bin" 2>/dev/null || true
-for f in "$root/$triple/bin/as.exe" "$root/$triple/bin/ld.exe"; do
-  [ -f "$f" ] && cp "$f" "$dest/$triple/bin"
+# copy <file under $root> <directory under $dest>
+copy() {
+  mkdir -p "$dest/$2"
+  cp "$1" "$dest/$2/"
+  echo "$1" >> "$used"
+}
+
+libexec=libexec/gcc/$triple/$version
+programs=("$root/bin/gcc.exe" "$root/bin/as.exe" "$root/bin/ld.exe"
+  "$root/$libexec/collect2.exe" "$root/$libexec"/*.dll)
+copy "$root/bin/gcc.exe" bin
+for tool in as ld; do
+  copy "$root/bin/$tool.exe" bin
+  copy "$root/bin/$tool.exe" "$triple/bin"
+done
+copy "$root/$libexec/collect2.exe" "$libexec"
+for f in "$root/$libexec"/*.dll; do copy "$f" "$libexec"; done
+
+# The DLLs those programs load, next to each of them.
+for f in $(for p in "${programs[@]}"; do ldd "$p"; done | awk '{print $3}' | grep "^$root/bin/" | sort -u); do
+  copy "$f" bin
+  copy "$f" "$triple/bin"
+  copy "$f" "$libexec"
 done
 
-# The linker wrapper and its plugin; cc1, lto1 and friends are left out.
-for f in "$root/libexec/gcc/$triple/$version"/collect2.exe \
-         "$root/libexec/gcc/$triple/$version"/*.dll; do
-  [ -f "$f" ] && cp "$f" "$dest/libexec/gcc/$triple/$version"
+# Startup files and libraries: GCC's own, the C runtime's and winpthreads'.
+for f in "$root/lib/gcc/$triple/$version"/*.[ao]; do
+  case $(basename "$f") in
+    libstdc++* | libsupc++* | libgfortran* | libgomp*) ;;
+    *) copy "$f" "lib/gcc/$triple/$version" ;;
+  esac
+done
+crt=$(pacman -Qqo "$root/lib/crt2.o")
+pthreads=$(pacman -Qqo "$root/lib/libpthread.a")
+for f in $(pacman -Qlq "$crt" "$pthreads" | grep -E "^$root/lib/[^/]+\.[ao]$"); do
+  copy "$f" "$triple/lib"
 done
 
-# Startup objects and libraries (files only, so no headers or C++ trees).
-for f in "$root/lib/gcc/$triple/$version"/*.{o,a}; do
-  case $(basename "$f") in libstdc++*|libgfortran*|libgomp*) ;; *) cp "$f" "$dest/lib/gcc/$triple/$version" ;; esac
+# Our runtime, compiled against the headers that match those libraries.
+"$root/bin/gcc" -O2 -c -o pclrt-win.o runtime/pclrt.c
+rm -f "$dir"/libpclrt*.a
+"$root/bin/ar" rcs "$dir/libpclrt-win.a" pclrt-win.o
+
+# Licenses and sources of every package something was copied from.
+mkdir -p "$sources" "$dest/licenses"
+packages=$( (xargs pacman -Qqo < "$used"; pacman -Qqo "$root/lib/gcc/$triple/$version/libgcc.a") | sort -u)
+{
+  echo "The files here are unmodified parts of these MSYS2 packages. They are free"
+  echo "software under their own licenses (see licenses/), not part of pclc."
+  echo "The source archives named below are attached to the same GitHub release"
+  echo "as this download."
+  echo
+} > "$dest/SOURCES.txt"
+# GCC's license texts ship with its runtime library package.
+for package in $packages $(pacman -Qq | grep -E -- '-(gcc-libs|libgcc)$'); do
+  pacman -Qlq "$package" | grep -E "^$root/share/licenses/.*[^/]$" | while read -r f; do
+    target=$dest/licenses/${f#"$root/share/licenses/"}
+    mkdir -p "$(dirname "$target")"
+    cp "$f" "$target"
+  done
 done
-for f in "$root/$triple/lib"/*.{o,a}; do
-  case $(basename "$f") in libstdc++*|libsupc++*) ;; *) [ -f "$f" ] && cp "$f" "$dest/$triple/lib" ;; esac
+for package in $packages; do
+  full=$(pacman -Q "$package" | awk '{print $2}')
+  base=$(awk '/^%BASE%$/ {getline; print; exit}' "/var/lib/pacman/local/$package-$full/desc")
+  archive=$base-${full/:/\~}.src.tar.zst
+  echo "$package $full: $archive" >> "$dest/SOURCES.txt"
+  [ -f "$sources/$archive" ] ||
+    curl -fsSL --retry 3 -o "$sources/$archive" "https://repo.msys2.org/mingw/sources/$archive"
 done
 
-# The licenses of what we redistribute.
-if [ -d "$root/licenses" ]; then cp -r "$root/licenses" "$dest"; fi
-cat > "$dest/README.txt" <<EOF
-These files are part of MinGW-w64 GCC $version and GNU binutils, unmodified,
-included so that pclc.exe can assemble and link. They are free software under
-their own licenses (mostly the GNU GPL), not part of pclc.
-Sources: https://gcc.gnu.org  https://www.gnu.org/software/binutils
-https://www.mingw-w64.org
-EOF
-du -sh "$dest"
+# Refuse to produce a package without the texts we are obliged to include.
+for required in 'COPYING3*' 'COPYING.RUNTIME*'; do
+  [ -n "$(find "$dest/licenses" -iname "$required")" ] || { echo "missing license: $required"; exit 1; }
+done
+cat "$dest/SOURCES.txt"
+find "$dest/licenses" -type f
+du -sh "$dest" "$sources"
+rm -f pclrt-win.o "$used"

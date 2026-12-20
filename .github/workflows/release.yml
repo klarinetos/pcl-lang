@@ -80,34 +80,44 @@ jobs:
         run: |
           dir=pcl-lang-${{ matrix.name }}
           mkdir -p "$dir/examples"
-          cp pclc* libpclrt*.a README.md requirements.md "$dir"
+          cp pclc* libpclrt*.a README.md requirements.md LICENSE "$dir"
           cp test/*.pcl "$dir/examples"
+
+      - name: Install the MinGW toolchain to bundle
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Bundle it, with licenses and sources
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: bash test/bundle_mingw.sh pcl-lang-${{ matrix.name }} sources
+
+      - name: Archive
+        shell: bash
+        run: |
+          dir=pcl-lang-${{ matrix.name }}
           if [ "$RUNNER_OS" = Windows ]; then
-            bash test/bundle_mingw.sh "$dir"
-            7z a "$dir.zip" "$dir"
+            7z a "$dir.zip" "$dir" > /dev/null
           else
             tar -czf "$dir.tar.gz" "$dir"
           fi
 
-      # The zip must work on a machine with no gcc of its own.
-      - name: Try the Windows zip without MinGW on the PATH
-        if: runner.os == 'Windows'
+      # On Windows the zip must work with no gcc of the machine's own.
+      - name: Try the packaged download
         shell: bash
         run: |
-          mkdir unpacked && cd unpacked
-          7z x ../pcl-lang-${{ matrix.name }}.zip > /dev/null
-          cd pcl-lang-${{ matrix.name }}
-          export PATH=/usr/bin
-          if command -v gcc x86_64-w64-mingw32-gcc; then echo "gcc still on PATH"; exit 1; fi
-          for p in ../../test/*.pcl ../../test/extra/*.pcl; do
-            base=${p%.pcl}
-            input=$base.input
-            [ -f "$input" ] || input=/dev/null
-            cp "$p" t.pcl
-            ./pclc.exe -o t.exe t.pcl
-            ./t.exe < "$input" | tr -d '\r' | cmp - <(tr -d '\r' < "$base.result")
-            echo "ok $p"
-          done
+          mkdir unpacked
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x pcl-lang-${{ matrix.name }}.zip -ounpacked > /dev/null
+            export PATH=/usr/bin
+            if command -v gcc x86_64-w64-mingw32-gcc; then echo "gcc still on PATH"; exit 1; fi
+          else
+            tar -xzf pcl-lang-${{ matrix.name }}.tar.gz -C unpacked
+          fi
+          bash test/try_package.sh unpacked/pcl-lang-${{ matrix.name }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -116,9 +126,44 @@ jobs:
             pcl-lang-${{ matrix.name }}.tar.gz
             pcl-lang-${{ matrix.name }}.zip
 
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: mingw-sources
+          path: sources/*
+
+  # The Linux downloads, on distributions they were not built on.
+  check-linux:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:bookworm", "ubuntu:24.04", "ubuntu:26.04"]
+        target:
+          - name: linux-x86_64
+            os: ubuntu-22.04
+          - name: linux-arm64
+            os: ubuntu-22.04-arm
+    runs-on: ${{ matrix.target.os }}
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install gcc, the one requirement
+        run: apt-get update && apt-get install -y gcc libc6-dev
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pcl-lang-${{ matrix.target.name }}
+
+      - name: Try the download
+        run: |
+          tar -xzf pcl-lang-${{ matrix.target.name }}.tar.gz
+          bash test/try_package.sh pcl-lang-${{ matrix.target.name }}
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, check-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -130,7 +175,7 @@ jobs:
           merge-multiple: true
 
       - name: Checksums
-        run: sha256sum pcl-lang-* > SHA256SUMS
+        run: sha256sum pcl-lang-* mingw-w64-* > SHA256SUMS
 
       - name: Attest that these files were built here
         uses: actions/attest-build-provenance@v2
@@ -143,8 +188,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" pcl-lang-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$GITHUB_REF_NAME" pcl-lang-* mingw-w64-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$GITHUB_REF_NAME" pcl-lang-* SHA256SUMS \
+            gh release create "$GITHUB_REF_NAME" pcl-lang-* mingw-w64-* SHA256SUMS \
               --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
           fi
