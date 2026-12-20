@@ -16,43 +16,92 @@ This compiler implements the PCL language specification for NTUA's Compilers cou
 
 ## Download
 
-Prebuilt `pclc` is on the [releases page](https://github.com/klarinetos/pcl-lang/releases). You do not need OCaml.
+You do not need OCaml, or to build anything. Pick your system below. All files are on the
+[releases page](https://github.com/klarinetos/pcl-lang/releases).
 
-| System | File | Also needed |
-|---|---|---|
-| Debian, Ubuntu | `pcl-lang-linux-x86_64.deb` or `-arm64.deb` | nothing: `apt` installs `gcc` |
-| Other Linux | `pcl-lang-linux-x86_64.tar.gz` or `-arm64.tar.gz` | `gcc` |
-| macOS (Apple Silicon) | `pcl-lang-macos-arm64.tar.gz` | `xcode-select --install` |
-| macOS (Intel) | `pcl-lang-macos-x86_64.tar.gz` | `xcode-select --install` |
-| Windows x86-64 | `pcl-lang-windows-x86_64-setup.exe` (installer) | nothing |
-| Windows x86-64, without installing | `pcl-lang-windows-x86_64.zip` | nothing |
+Afterwards, check it works. Save this as `hello.pcl`:
 
-Debian and Ubuntu:
-
-```bash
-curl -LO https://github.com/klarinetos/pcl-lang/releases/latest/download/pcl-lang-linux-x86_64.deb
-sudo apt install ./pcl-lang-linux-x86_64.deb
-pclc hello.pcl && ./a.out
+```
+program hello;
+begin
+  writeString("Hello, world!\n")
+end.
 ```
 
-On Windows, run the setup program. It installs for your user only and can add `pclc` to your
-`PATH`. It is not code-signed, so SmartScreen may warn: click *More info*, then *Run anyway*.
+then compile and run it (on Windows the program is `a.exe`, not `a.out`):
 
-Otherwise unpack the archive, keep its contents together, and add the folder to your `PATH`.
+```bash
+pclc hello.pcl
+./a.out
+```
 
-The Windows zip includes an assembler, linker and libraries from
-[MSYS2](https://www.msys2.org) in `mingw/`, under their own licenses; their source code is
-`windows-toolchain-sources.tar` in the same release. You do not need it to use `pclc`.
+### macOS (Apple Silicon and Intel)
 
-You can check that a download was built by this repository's workflow with
-`gh attestation verify <file> --repo klarinetos/pcl-lang`. GitHub also shows each file's
-SHA-256 digest on the release page.
-
-With [Homebrew](https://brew.sh), on a Mac or on Linux:
+With [Homebrew](https://brew.sh):
 
 ```bash
 brew install klarinetos/tap/pclc
 ```
+
+Homebrew picks the right build for your Mac. Without Homebrew, install the compiler tools once
+with `xcode-select --install`, then download the archive for your Mac (`arm64` for Apple
+Silicon, `x86_64` for Intel):
+
+```bash
+curl -LO https://github.com/klarinetos/pcl-lang/releases/latest/download/pcl-lang-macos-arm64.tar.gz
+tar -xzf pcl-lang-macos-arm64.tar.gz
+export PATH="$PWD/pcl-lang-macos-arm64:$PATH"
+```
+
+Download with `curl` as above. A browser download is quarantined by macOS, which can refuse to
+run `pclc`. Uninstall with `brew uninstall pclc`, or delete the folder.
+
+### Debian and Ubuntu (x86-64 and ARM64)
+
+```bash
+curl -LO https://github.com/klarinetos/pcl-lang/releases/latest/download/pcl-lang-linux-x86_64.deb
+sudo apt install ./pcl-lang-linux-x86_64.deb
+```
+
+On an ARM64 machine, use `pcl-lang-linux-arm64.deb`. `apt` also installs `gcc` for you.
+Uninstall with `sudo apt remove pclc`.
+
+### Other Linux (x86-64 and ARM64)
+
+Install `gcc` with your package manager, then:
+
+```bash
+curl -LO https://github.com/klarinetos/pcl-lang/releases/latest/download/pcl-lang-linux-x86_64.tar.gz
+tar -xzf pcl-lang-linux-x86_64.tar.gz
+export PATH="$PWD/pcl-lang-linux-x86_64:$PATH"
+```
+
+Use `pcl-lang-linux-arm64.tar.gz` on ARM64. Keep the folder's contents together. To keep `pclc`
+on your `PATH`, put the `export` line in your shell's startup file. If you use Homebrew on
+Linux, `brew install klarinetos/tap/pclc` works too.
+
+### Windows (x86-64)
+
+Download `pcl-lang-windows-x86_64-setup.exe` and run it. It installs for your user only (no
+administrator needed) and can add `pclc` to your `PATH`. Open a new terminal afterwards. To
+uninstall, use *Installed apps* in Windows Settings.
+
+The installer is not code-signed, so SmartScreen may warn: click *More info*, then *Run
+anyway*.
+
+If you would rather not install anything, download `pcl-lang-windows-x86_64.zip`, unzip it,
+keep its contents together, and add the folder to your `PATH`. No gcc or MinGW is needed in
+either case.
+
+The Windows download includes an assembler, linker and libraries from
+[MSYS2](https://www.msys2.org) in `mingw/`, under their own licenses; their source code is
+`windows-toolchain-sources.tar` in the same release. You do not need it to use `pclc`.
+
+### Checking a download
+
+You can check that a file was built by this repository's workflow with
+`gh attestation verify <file> --repo klarinetos/pcl-lang`. GitHub also shows each file's
+SHA-256 digest on the release page.
 
 ## Installation
 
