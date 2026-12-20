@@ -74,16 +74,18 @@ on Windows.
 Verified with the same programs as Linux, run as native Windows processes: 34 of 35 course
 programs (the same formatting difference), the edge cases, and large stack frames.
 
-## ARM target (`codegen-o0-arm64`) - UNTESTED
+## ARM target (`codegen-o0-arm64`)
 
-`src/codegen_arm64.ml` is the same -O0 scheme for AArch64. **Its output has never been
-assembled or run.**
+`src/codegen_arm64.ml` is the same -O0 scheme for AArch64. The ARM Linux output is tested
+under QEMU: the 6 local programs match x86, 34 of 35 course programs match (the same
+formatting difference), and the edge cases and large stack frames pass. **The macOS output
+has never been assembled or run**; its symbol names, relocations and data directives differ.
 
 - Apple Silicon: on the Mac, `make` then `./pclc --mac program.pcl`. The default target is
   x86-64 Linux, so `--mac` is required.
 - ARM Linux: `make arm64` then `./pclc --arm64-linux program.pcl` (needs
   `gcc-aarch64-linux-gnu`; `qemu-user` can run the result on x86). This exists so the backend
-  can be tested without a Mac; it would not check the Mach-O syntax.
+  can be tested without a Mac; it does not check the Mach-O syntax.
 
 Each pushed argument takes 16 bytes because `sp` must stay aligned, and integer division
 checks for zero because ARM does not trap on it.
