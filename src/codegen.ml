@@ -13,7 +13,9 @@
    r11 holds the address being accessed.
 
    With [windows] set, runtime calls follow the Win64 convention instead,
-   large frames are probed, and main preserves rsi/rdi. *)
+   large frames are probed, and main preserves rsi/rdi. With [intel_mac]
+   set, the output is Mach-O: the same instructions, but symbols start
+   with "_", local labels with "L", and zeroed data uses .zerofill. *)
 
 open Ast
 open Tac
@@ -26,6 +28,10 @@ type frame = {
 }
 
 let windows = ref false
+let intel_mac = ref false
+
+let symbol s = if !intel_mac then "_" ^ s else s
+let local () = if !intel_mac then "L" else ".L"
 
 (* Register for the i-th (0 or 1) integer argument of a runtime call. *)
 let arg_reg i =
@@ -40,8 +46,8 @@ let asm_name s = String.map (fun c -> if c = '$' then '.' else c) s
 let unit_label u = if u.level = 0 then "main" else "u_" ^ asm_name u.id
 
 let jump_label fr l =
-  if l.[0] = '$' then Printf.sprintf ".L%d__%s" fr.index (String.sub l 1 (String.length l - 1))
-  else Printf.sprintf ".L%d_u_%s" fr.index l
+  if l.[0] = '$' then Printf.sprintf "%s%d__%s" (local ()) fr.index (String.sub l 1 (String.length l - 1))
+  else Printf.sprintf "%s%d_u_%s" (local ()) fr.index l
 
 let size_of = function
   | TArray (None, _) -> raise (Not_supported "copying an array of unknown size")
@@ -57,7 +63,7 @@ let reals : (int * float) list ref = ref []
 let real_const (f : float) =
   let k = List.length !reals in
   reals := (k, f) :: !reals;
-  Printf.sprintf "qword ptr [rip+.LC%d]" k
+  Printf.sprintf "qword ptr [rip+%sC%d]" (local ()) k
 
 (* --- Operands ------------------------------------------------------------- *)
 
@@ -109,16 +115,17 @@ let local_offsets (u : unit_info) : (string * int) list =
 
 (* Put into [reg] the address of the storage named [name]. *)
 let addr_of fr (name : string) (reg : string) =
-  let local off = ins "lea" (Printf.sprintf "%s, [rbp-%d]" reg off) in
+  let frame_slot off = ins "lea" (Printf.sprintf "%s, [rbp-%d]" reg off) in
   if name.[0] = '$' then
     match Hashtbl.find_opt strings_of_unit name with
-    | Some k -> ins "lea" (Printf.sprintf "%s, [rip+.LS%d]" reg k)
-    | None -> local (Hashtbl.find fr.offsets name)
-  else if name = "result" then local (Hashtbl.find fr.offsets name)
+    | Some k -> ins "lea" (Printf.sprintf "%s, [rip+%sS%d]" reg (local ()) k)
+    | None -> frame_slot (Hashtbl.find fr.offsets name)
+  else if name = "result" then frame_slot (Hashtbl.find fr.offsets name)
   else
     let owner = Hashtbl.find fr.u.visible name in
     let param = param_index owner name in
-    if owner.level = 0 && param = None then ins "lea" (Printf.sprintf "%s, [rip+g_%s]" reg name)
+    if owner.level = 0 && param = None then
+      ins "lea" (Printf.sprintf "%s, [rip+%s]" reg (symbol ("g_" ^ name)))
     else
       let base =
         if owner.level = fr.u.level then "rbp"
@@ -130,7 +137,7 @@ let addr_of fr (name : string) (reg : string) =
           ins (if by_ref then "mov" else "lea")
             (Printf.sprintf "%s, %s[%s+%d]" reg (if by_ref then "qword ptr " else "") base off)
       | None ->
-          if owner.level = fr.u.level then local (Hashtbl.find fr.offsets name)
+          if owner.level = fr.u.level then frame_slot (Hashtbl.find fr.offsets name)
           else
             (* an enclosing unit's local: its offset in that unit's frame *)
             ins "lea" (Printf.sprintf "%s, [%s-%d]" reg base (List.assoc name (local_offsets owner)))
@@ -177,7 +184,7 @@ let c_call f =
   ins "mov" "rbx, rsp";
   ins "and" "rsp, -16";
   if !windows then ins "sub" "rsp, 32"; (* shadow space *)
-  ins "call" f;
+  ins "call" (symbol f);
   ins "mov" "rsp, rbx"
 
 (* [args] are the types of the pushed values, first argument first. *)
@@ -195,7 +202,7 @@ let call fr units (name : string) (args : typ list) (res : string option) =
         (List.combine callee.params args);
       frame_of fr (callee.level - 1) "r10";
       ins "push" "r10";
-      ins "call" (unit_label callee);
+      ins "call" (symbol (unit_label callee));
       ins "add" (Printf.sprintf "rsp, %d" (8 * (n + 1)))
   | None ->
       let hdr = List.find (fun h -> h.hname = name) stdlib_sigs in
@@ -377,7 +384,7 @@ let gen_unit units index (u : unit_info) (quads : quad list) =
   |> List.sort compare
   |> List.iter (fun (n, t) -> if not (Hashtbl.mem strings_of_unit n) then slot n t);
   let fr = { u; index; offsets; size = (!used + 15) / 16 * 16 } in
-  label (unit_label u);
+  label (symbol (unit_label u));
   ins "push" "rbp";
   ins "mov" "rbp, rsp";
   if !windows && fr.size >= 4096 then begin
@@ -441,31 +448,36 @@ let generate (quads : quad list) (infos : unit_info list) : string =
   List.iter (fun u -> Hashtbl.replace units u.id u) infos;
   ins0 ".intel_syntax noprefix";
   ins0 ".text";
-  ins ".globl" "main";
+  ins ".globl" (symbol "main");
   List.iteri (fun i (id, body) -> gen_unit units i (Hashtbl.find units id) body) (split quads);
   ins0 ".data";
   List.iter
     (fun (k, s) ->
-      label (Printf.sprintf ".LS%d" k);
+      label (Printf.sprintf "%sS%d" (local ()) k);
       let bytes = List.init (String.length s) (fun i -> string_of_int (Char.code s.[i])) in
       ins ".byte" (String.concat ", " (bytes @ [ "0" ])))
     (List.rev !strings);
   ins ".balign" "8";
   List.iter
     (fun (k, f) ->
-      label (Printf.sprintf ".LC%d" k);
+      label (Printf.sprintf "%sC%d" (local ()) k);
       ins ".quad" (Printf.sprintf "0x%Lx" (Int64.bits_of_float f)))
     (List.rev !reals);
-  ins0 ".bss";
+  if not !intel_mac then ins0 ".bss";
   List.iter
     (fun u ->
       if u.level = 0 then
         List.iter
           (fun (n, t) ->
-            ins ".balign" "8";
-            label ("g_" ^ n);
-            ins ".zero" (string_of_int (sizeof t)))
+            let name = symbol ("g_" ^ n) in
+            if !intel_mac then
+              ins ".zerofill" (Printf.sprintf "__DATA,__bss,%s,%d,3" name (sizeof t))
+            else begin
+              ins ".balign" "8";
+              label name;
+              ins ".zero" (string_of_int (sizeof t))
+            end)
           u.locals)
     infos;
-  if not !windows then ins ".section" ".note.GNU-stack,\"\",@progbits";
+  if not (!windows || !intel_mac) then ins ".section" ".note.GNU-stack,\"\",@progbits";
   Buffer.contents out

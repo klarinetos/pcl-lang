@@ -91,3 +91,10 @@ both (see `guide/RELEASES_WALKTHROUGH.md`).
 
 Each pushed argument takes 16 bytes because `sp` must stay aligned, and integer division
 checks for zero because ARM does not trap on it.
+
+## Intel Mac target (`macos-x86`) - UNTESTED
+
+`--mac-intel` (the default when `pclc` is built on an Intel Mac) emits the same x86-64
+instructions as Linux with Mach-O names and directives. **It has never been assembled or
+run.** To test it, add a `macos-15-intel` row to the matrix in
+`.github/workflows/release.yml`, which builds there and runs `make test`.
