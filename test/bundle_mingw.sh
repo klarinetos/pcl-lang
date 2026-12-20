@@ -74,8 +74,8 @@ packages=$( (xargs pacman -Qqo < "$used"; pacman -Qqo "$root/lib/gcc/$triple/$ve
 {
   echo "The files here are unmodified parts of these MSYS2 packages. They are free"
   echo "software under their own licenses (see licenses/), not part of pclc."
-  echo "The source archives named below are attached to the same GitHub release"
-  echo "as this download."
+  echo "The source archives named below are in windows-toolchain-sources.tar,"
+  echo "attached to the same GitHub release as this download."
   echo
 } > "$dest/SOURCES.txt"
 # GCC's license texts ship with its runtime library package.

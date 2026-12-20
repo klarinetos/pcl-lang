@@ -58,7 +58,7 @@ ones, but not the other way round.
 installation into `mingw/`, where `pclc.exe` looks first. Several of them are GPL, which
 requires offering their source code: the script records each MSYS2 package it copied from,
 downloads that exact version's source archive, includes the license texts, and the release
-attaches the archives. If a source or a required license is missing, the build fails.
+attaches the archives, packed together as `windows-toolchain-sources.tar`. If a source or a required license is missing, the build fails.
 
 ## The Windows setup wizard
 
