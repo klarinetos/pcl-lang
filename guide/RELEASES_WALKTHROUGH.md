@@ -45,8 +45,8 @@ On Windows that last step runs with no `gcc` of the machine's own.
 The `check-linux` job installs each `.deb` on Debian and Ubuntu containers that have no `gcc`,
 so `apt` must fetch it, and tries the archive there too.
 
-The `release` job runs only for tags, after everything else succeeded. It writes `SHA256SUMS`,
-creates a build attestation and publishes. It is the only job allowed to write to the
+The `release` job runs only for tags, after everything else succeeded. It creates a build
+attestation and publishes. It is the only job allowed to write to the
 repository.
 
 Ubuntu 22.04 is deliberately not the newest: a program built on an older Linux runs on newer

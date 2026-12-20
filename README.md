@@ -43,8 +43,15 @@ The Windows zip includes an assembler, linker and libraries from
 [MSYS2](https://www.msys2.org) in `mingw/`, under their own licenses; their source code is
 `windows-toolchain-sources.tar` in the same release. You do not need it to use `pclc`.
 
-Each release has a `SHA256SUMS` file, and you can check that a download was built by this
-repository's workflow with `gh attestation verify <file> --repo klarinetos/pcl-lang`.
+You can check that a download was built by this repository's workflow with
+`gh attestation verify <file> --repo klarinetos/pcl-lang`. GitHub also shows each file's
+SHA-256 digest on the release page.
+
+With [Homebrew](https://brew.sh), on an Apple Silicon Mac or on Linux:
+
+```bash
+brew install klarinetos/tap/pclc
+```
 
 ## Installation
 
