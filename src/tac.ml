@@ -15,23 +15,10 @@
    See guide/TAC_WALKTHROUGH.md for the full design writeup and the
    opcode reference table.
 
-   Deliberately deferred to Phase 6 (a real backend, with real stack
-   frames and register allocation), not solved here:
-   - Non-local variable access (a nested procedure reading an enclosing
-     unit's local) is emitted as a bare name, same as any local - no
-     static/access-link mechanics at this level. test/reverse.pcl does
-     this (procedure reverse writes the top-level r), so a backend must
-     handle it.
-   - A by-reference formal parameter is referenced the same way as any
-     other local (a bare name) inside its own unit's TAC - the "this
-     name is actually an indirection" fact only affects codegen at the
-     CALL SITE (the actual argument's address is passed, not its value;
-     see gen_args below), not every later read/write of the parameter.
-   - Whole-array-to-array assignment (legal per Semantic's
-     assignment_compatible when both sides have the exact same array
-     type, e.g. "x := y" with x, y : array [4] of char) has no TAC
-     lowering here; see raise Not_supported below. Not exercised by any
-     of the 6 canonical test files. *)
+   The quadruples carry no types and no addressing for enclosing units'
+   variables; a backend gets both from the unit_info side table that
+   generate_full returns. A by-reference parameter is referenced by name
+   like any local; only the call site passes an address. *)
 
 open Ast
 
@@ -50,23 +37,73 @@ let main_block_name = "program"
 
 type quad = { op : string; a1 : string option; a2 : string option; res : string option }
 
+(* --- Per-unit side table -------------------------------------------------
+   What the quadruples alone do not say, and a backend needs: each unit's
+   place in the nesting, its variables, and the type of every temporary. *)
+type unit_info = {
+  id : string; (* unique across the program; the begin_block/call name *)
+  parent : unit_info option;
+  level : int; (* 0 for the main program *)
+  params : (string * bool * typ) list; (* name, by_ref, type *)
+  ret : typ option;
+  mutable locals : (string * typ) list;
+  visible : (string, unit_info) Hashtbl.t; (* variable name -> declaring unit *)
+  temps : (string, typ) Hashtbl.t;
+}
+
 (* --- Per-generation mutable state -------------------------------------- *)
 
 type state = {
+  mutable cur : unit_info;
+  mutable units_rev : unit_info list;
+  ids : (string, unit) Hashtbl.t; (* unit ids already taken *)
   mutable quads_rev : quad list; (* built up reversed, for O(1) append *)
   mutable temp_n : int; (* reset per structural unit *)
   mutable label_n : int; (* reset per structural unit *)
   st : Symtab.t; (* re-walked here exactly as Semantic walks it, so call sites can resolve a name to its ESub signature (formal by-ref flags, return-or-not) - see the module comment above for why plain variable reads don't need this *)
 }
 
-let create_state () = { quads_rev = []; temp_n = 0; label_n = 0; st = Symtab.create () }
+let new_unit ~id ~parent ~params ~ret =
+  let level, visible =
+    match parent with
+    | Some p -> (p.level + 1, Hashtbl.copy p.visible)
+    | None -> (0, Hashtbl.create 16)
+  in
+  let u = { id; parent; level; params; ret; locals = []; visible; temps = Hashtbl.create 16 } in
+  List.iter (fun (n, _, _) -> Hashtbl.replace u.visible n u) params;
+  u
 
 let emit st op a1 a2 res = st.quads_rev <- { op; a1; a2; res } :: st.quads_rev
 
-let new_temp st =
+let new_temp st (ty : typ) =
   let t = Printf.sprintf "$t%d" st.temp_n in
   st.temp_n <- st.temp_n + 1;
+  Hashtbl.replace st.cur.temps t ty;
   t
+
+(* The static type of any operand: temp, variable or literal. *)
+let type_of st (op : string) : typ =
+  match op.[0] with
+  | '$' -> Hashtbl.find st.cur.temps op
+  | '\'' -> TChar
+  | '0' .. '9' -> if String.contains op '.' || String.contains op 'e' then TReal else TInteger
+  | _ when op = "result" -> Option.get st.cur.ret
+  | _ -> (
+      match Symtab.lookup st.st op with
+      | Some (Symtab.EVar t) | Some (Symtab.EParam (_, t)) -> t
+      | _ -> failwith ("internal error: no type for operand " ^ op))
+
+let pointee st op =
+  match type_of st op with TPointer t -> t | _ -> failwith ("internal error: not an address: " ^ op)
+
+let fresh_id st name =
+  let rec go k =
+    let id = if k = 0 then name else Printf.sprintf "%s$%d" name k in
+    if Hashtbl.mem st.ids id then go (k + 1) else id
+  in
+  let id = go 0 in
+  Hashtbl.replace st.ids id ();
+  id
 
 let new_label st =
   let l = Printf.sprintf "$L%d" st.label_n in
@@ -176,7 +213,7 @@ let rec has_call = function
    this point needs to know the temp came from a literal rather than a
    declared variable). *)
 let gen_string_const st s =
-  let t = new_temp st in
+  let t = new_temp st (TArray (Some (String.length s + 1), TChar)) in
   emit st "data" (Some (Printf.sprintf "%S" s)) None (Some t);
   t
 
@@ -204,22 +241,27 @@ let rec gen_lvalue_base st (e : expr) : string =
 and gen_lvalue_addr st (e : expr) : string =
   match e with
   | EId name ->
-      let t = new_temp st in
+      let t = new_temp st (TPointer (type_of st name)) in
       emit st "addr" (Some name) None (Some t);
       t
   | EResult ->
-      let t = new_temp st in
+      let t = new_temp st (TPointer (type_of st "result")) in
       emit st "addr" (Some "result") None (Some t);
       t
   | EString s ->
       let base = gen_string_const st s in
-      let t = new_temp st in
+      let t = new_temp st (TPointer (type_of st base)) in
       emit st "addr" (Some base) None (Some t);
       t
   | EIndex (base_e, idx_e) ->
       let base = gen_lvalue_base st base_e in
       let idx = gen_expr st idx_e in
-      let t = new_temp st in
+      let elem =
+        match type_of st base with
+        | TArray (_, e) | TPointer (TArray (_, e)) -> e
+        | _ -> failwith "internal error: indexing a non-array"
+      in
+      let t = new_temp st (TPointer elem) in
       emit st "array" (Some base) (Some idx) (Some t);
       t
   | EDeref inner ->
@@ -266,7 +308,7 @@ and gen_bool st (e : expr) ~(tl : string) ~(fl : string) : unit =
    - see gen_expr's final case. *)
 and materialize_bool st (e : expr) : string =
   let tl = new_label st and fl = new_label st and join = new_label st in
-  let t = new_temp st in
+  let t = new_temp st TBoolean in
   gen_bool st e ~tl ~fl;
   emit st "label" None None (Some tl);
   emit st ":=" (Some "1") None (Some t);
@@ -286,21 +328,15 @@ and gen_expr st (e : expr) : string =
   | ENil -> "0" (* SPEC.md §3: a pointer is 8 bytes, nil is the all-zero address *)
   | EId name -> name
   | EResult -> "result"
-  | EString _ ->
-      (* Only reachable for a literal used as a bare r-value rather than
-         through gen_lvalue_base/addr - not something a well-typed
-         by-value position can actually produce (SPEC.md §5.4: array
-         types can't be by-value; see the module comment's note on whole-
-         array assignment for the one path that would reach this). *)
-      raise (Not_supported "a string literal cannot be loaded as a plain scalar value")
+  | EString s -> gen_string_const st s (* an array value: only ':=' can use it *)
   | EIndex _ ->
       let addr = gen_lvalue_addr st e in
-      let t = new_temp st in
+      let t = new_temp st (pointee st addr) in
       emit st "=*" (Some addr) None (Some t);
       t
   | EDeref inner ->
       let addr = gen_expr st inner in
-      let t = new_temp st in
+      let t = new_temp st (pointee st addr) in
       emit st "=*" (Some addr) None (Some t);
       t
   | EAddr inner -> gen_lvalue_addr st inner
@@ -308,7 +344,7 @@ and gen_expr st (e : expr) : string =
   | EUnop (UPlus, a) -> gen_expr st a
   | EUnop (UMinus, a) ->
       let v = gen_expr st a in
-      let t = new_temp st in
+      let t = new_temp st (type_of st v) in
       emit st "uminus" (Some v) None (Some t);
       t
   | EUnop (UNot, _) -> materialize_bool st e
@@ -316,7 +352,8 @@ and gen_expr st (e : expr) : string =
   | EBinop (op, a, b) when is_relop op -> materialize_bool st e
   | EBinop (op, a, b) ->
       let va, vb = gen_operands st a b in
-      let t = new_temp st in
+      let real = op = Div || type_of st va = TReal || type_of st vb = TReal in
+      let t = new_temp st (if real then TReal else TInteger) in
       emit st (arith_mnemonic op) (Some va) (Some vb) (Some t);
       t
 
@@ -329,7 +366,7 @@ and gen_operands st (a : expr) (b : expr) : string * string =
   let is_variable = match va.[0] with 'a' .. 'z' | 'A' .. 'Z' -> true | _ -> false in
   let va =
     if is_variable && has_call b then begin
-      let t = new_temp st in
+      let t = new_temp st (type_of st va) in
       emit st ":=" (Some va) None (Some t);
       t
     end
@@ -364,8 +401,8 @@ and gen_args st (hdr : header) (args : expr list) : unit =
 and gen_call st (name : string) (args : expr list) : string option =
   let hdr = lookup_sub st name in
   gen_args st hdr args;
-  let res = Option.map (fun _ -> new_temp st) hdr.hret in
-  emit st "call" (Some name) (Some (string_of_int (List.length args)))
+  let res = Option.map (new_temp st) hdr.hret in
+  emit st "call" (Some hdr.hname) (Some (string_of_int (List.length args)))
     (match res with Some t -> Some t | None -> None);
   res
 
@@ -430,79 +467,76 @@ let rec gen_stmt st ~(exit_lbl : string) (s : stmt) : unit =
   | SGoto name -> emit st "jump" None None (Some (user_label name))
   | SReturn -> emit st "jump" None None (Some exit_lbl)
   | SNew (None, l) ->
-      let elem_t = (match sizeof_of_lvalue_pointee st l with t -> t) in
-      let addr = new_temp st in
-      emit st "new" (Some (string_of_int elem_t)) None (Some addr);
-      let target_addr = gen_lvalue_addr st l in
-      emit st "*=" (Some target_addr) (Some addr) None
+      let target = gen_lvalue_addr st l in
+      let t = match pointee st target with TPointer t -> t | _ -> failwith "internal error: 'new' target" in
+      let addr = new_temp st (TPointer t) in
+      emit st "new" (Some (string_of_int (sizeof t))) None (Some addr);
+      emit st "*=" (Some target) (Some addr) None
   | SNew (Some size_e, l) ->
-      let elem_sz = sizeof_of_lvalue_array_pointee st l in
       let n = gen_expr st size_e in
-      let addr = new_temp st in
-      emit st "newarr" (Some (string_of_int elem_sz)) (Some n) (Some addr);
-      let target_addr = gen_lvalue_addr st l in
-      emit st "*=" (Some target_addr) (Some addr) None
+      let target = gen_lvalue_addr st l in
+      let elem =
+        match pointee st target with
+        | TPointer (TArray (None, e)) -> e
+        | _ -> failwith "internal error: 'new [n]' target"
+      in
+      let addr = new_temp st (TPointer (TArray (None, elem))) in
+      emit st "newarr" (Some (string_of_int (sizeof elem))) (Some n) (Some addr);
+      emit st "*=" (Some target) (Some addr) None
   | SDispose (is_arr, l) ->
-      let v = gen_expr st l in
+      let target = gen_lvalue_addr st l in
+      let v = new_temp st (pointee st target) in
+      emit st "=*" (Some target) None (Some v);
       emit st (if is_arr then "disposearr" else "dispose") (Some v) None None;
-      let target_addr = gen_lvalue_addr st l in
-      emit st "*=" (Some target_addr) (Some "0") None
-
-(* new/dispose need the POINTEE's size, which is only available from the
-   l-value's declared type - a piece of static information this module
-   otherwise avoids needing (see the module comment's "no type-inference
-   pass" design). Rather than build a general type-inference pass just
-   for these two statements, walk the same small amount of Symtab state
-   gen_call already needs, far enough to recover one declared type. This
-   intentionally does NOT handle a pointer *expression* more complex than
-   a bare variable/parameter (e.g. "new p^^" / "new arr[i]") - none of
-   the 6 canonical test files use new/dispose at all, let alone a form
-   like that; a real but narrow gap, flagged rather than silently guessed
-   at. *)
-and pointee_typ_of_lvalue st (l : expr) : Ast.typ =
-  match l with
-  | EId name -> (
-      match Symtab.lookup st.st name with
-      | Some (Symtab.EVar (TPointer t)) | Some (Symtab.EParam (_, TPointer t)) -> t
-      | _ -> failwith "internal error: new/dispose target is not a pointer-typed variable")
-  | _ -> raise (Not_supported "new/dispose on a target more complex than a bare variable is not lowered here")
-
-and sizeof_of_lvalue_pointee st l =
-  match pointee_typ_of_lvalue st l with
-  | TArray (None, _) -> failwith "internal error: plain 'new' on a ^array of t target (should be the '[size]' form)"
-  | t -> sizeof t
-
-and sizeof_of_lvalue_array_pointee st l =
-  match pointee_typ_of_lvalue st l with
-  | TArray (None, elem) -> sizeof elem
-  | _ -> failwith "internal error: 'new [size]' target is not a ^array of t"
+      emit st "*=" (Some target) (Some "0") None
 
 (* --- Declarations / structural units ------------------------------------- *)
 
 let rec gen_local st (l : local) : unit =
   match l with
   | LVar groups ->
-      List.iter (fun g -> List.iter (fun n -> ignore (Symtab.declare st.st n (Symtab.EVar g.vtyp))) g.vnames) groups
+      List.iter
+        (fun g ->
+          List.iter
+            (fun n ->
+              ignore (Symtab.declare st.st n (Symtab.EVar g.vtyp));
+              st.cur.locals <- st.cur.locals @ [ (n, g.vtyp) ];
+              Hashtbl.replace st.cur.visible n st.cur)
+            g.vnames)
+        groups
   | LLabel (_, _) -> ()
-  | LForward hdr -> ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (hdr, ref false)))
+  | LForward hdr ->
+      let named = { hdr with hname = fresh_id st hdr.hname } in
+      ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (named, ref false)))
   | LSub sub -> gen_sub st sub
 
+(* The header kept in the symbol table carries the unit's unique id, so a
+   call site resolves to the right unit even when two share a name. *)
 and gen_sub st (sub : subprogram) : unit =
   let hdr = sub.shdr in
-  (match Symtab.lookup_local st.st hdr.hname with
-  | Some (Symtab.ESub (_, defined)) when not !defined -> defined := true
-  | Some _ -> ()
-  | None -> ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (hdr, ref true))));
+  let id =
+    match Symtab.lookup_local st.st hdr.hname with
+    | Some (Symtab.ESub (h, defined)) when not !defined ->
+        defined := true;
+        h.hname
+    | _ ->
+        let id = fresh_id st hdr.hname in
+        ignore (Symtab.declare st.st hdr.hname (Symtab.ESub ({ hdr with hname = id }, ref true)));
+        id
+  in
   Symtab.push_scope st.st;
   List.iter (fun pm -> List.iter (fun n -> ignore (Symtab.declare st.st n (Symtab.EParam (pm.by_ref, pm.ptyp)))) pm.pnames) hdr.hparams;
-  let saved_temp_n = st.temp_n and saved_label_n = st.label_n in
+  let outer = st.cur and saved_temp_n = st.temp_n and saved_label_n = st.label_n in
+  st.cur <- new_unit ~id ~parent:(Some outer) ~params:(flat_params hdr) ~ret:hdr.hret;
+  st.units_rev <- st.cur :: st.units_rev;
   st.temp_n <- 0;
   st.label_n <- 0;
   let exit_lbl = new_label st in
-  emit st "begin_block" None None (Some hdr.hname);
+  emit st "begin_block" None None (Some id);
   gen_body st ~exit_lbl sub.sbody;
   emit st "label" None None (Some exit_lbl);
-  emit st "end_block" None None (Some hdr.hname);
+  emit st "end_block" None None (Some id);
+  st.cur <- outer;
   st.temp_n <- saved_temp_n;
   st.label_n <- saved_label_n;
   Symtab.pop_scope st.st
@@ -511,10 +545,21 @@ and gen_body st ~exit_lbl (b : body) : unit =
   List.iter (gen_local st) b.locals;
   List.iter (gen_stmt st ~exit_lbl) b.block
 
-let generate (prog : program) : quad list =
-  let st = create_state () in
+(* The quadruples and the side table, main unit first. *)
+let generate_full (prog : program) : quad list * unit_info list =
+  let main = new_unit ~id:main_block_name ~parent:None ~params:[] ~ret:None in
+  let st =
+    { cur = main; units_rev = [ main ]; ids = Hashtbl.create 16;
+      quads_rev = []; temp_n = 0; label_n = 0; st = Symtab.create () }
+  in
+  (* Reserved: the main block and the builtins, so no user unit reuses them. *)
+  Hashtbl.replace st.ids main_block_name ();
   Symtab.push_scope st.st;
-  List.iter (fun hdr -> ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (hdr, ref true)))) stdlib_sigs;
+  List.iter
+    (fun hdr ->
+      Hashtbl.replace st.ids hdr.hname ();
+      ignore (Symtab.declare st.st hdr.hname (Symtab.ESub (hdr, ref true))))
+    stdlib_sigs;
   Symtab.push_scope st.st;
   let exit_lbl = new_label st in
   emit st "begin_block" None None (Some main_block_name);
@@ -523,7 +568,9 @@ let generate (prog : program) : quad list =
   emit st "end_block" None None (Some main_block_name);
   Symtab.pop_scope st.st;
   Symtab.pop_scope st.st;
-  List.rev st.quads_rev
+  (List.rev st.quads_rev, List.rev st.units_rev)
+
+let generate (prog : program) : quad list = fst (generate_full prog)
 
 (* --- Printing (SPEC.md §9's printf-equivalent quadruple format) --------- *)
 

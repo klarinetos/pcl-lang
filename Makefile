@@ -25,10 +25,17 @@ AST_CMI = $(SRCDIR)/ast.cmi
 
 # Executable
 EXECUTABLE = pclc
+RUNTIME = libpclrt.a
+CC = gcc
 
 .PHONY: all clean distclean
 
-all: $(EXECUTABLE)
+all: $(EXECUTABLE) $(RUNTIME)
+
+# The standard library that compiled PCL programs link against.
+$(RUNTIME): runtime/pclrt.c
+	$(CC) -O2 -c -o runtime/pclrt.o $<
+	ar rcs $@ runtime/pclrt.o
 
 $(EXECUTABLE): $(LEXER_ML) $(PARSER_ML) $(OBJS)
 	$(OCAMLOPT) $(FLAGS) -o $@ $(OBJS)
@@ -39,7 +46,7 @@ $(LEXER_ML): $(LEXER) $(PARSER_MLI)
 $(PARSER_ML) $(PARSER_MLI): $(PARSER)
 	$(OCAMLYACC) -v -b $(SRCDIR)/parser $<
 
-$(SRCDIR)/main.cmx: $(SRCDIR)/main.ml $(PARSER_CMI) $(AST_CMI) $(LEXER_ML) $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx
+$(SRCDIR)/main.cmx: $(SRCDIR)/main.ml $(PARSER_CMI) $(AST_CMI) $(LEXER_ML) $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx
 	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
 
 $(SRCDIR)/symtab.cmx: $(SRCDIR)/symtab.ml $(AST_CMI)
@@ -51,7 +58,7 @@ $(SRCDIR)/semantic.cmx: $(SRCDIR)/semantic.ml $(SRCDIR)/symtab.cmx $(AST_CMI)
 $(SRCDIR)/tac.cmx: $(SRCDIR)/tac.ml $(SRCDIR)/symtab.cmx $(AST_CMI)
 	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
 
-$(SRCDIR)/codegen.cmx: $(SRCDIR)/codegen.ml
+$(SRCDIR)/codegen.cmx: $(SRCDIR)/codegen.ml $(SRCDIR)/tac.cmx $(AST_CMI)
 	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
 
 $(AST_CMI) $(SRCDIR)/ast.cmx: $(SRCDIR)/ast.ml
@@ -69,7 +76,7 @@ $(SRCDIR)/lexer.cmx: $(LEXER_ML) $(PARSER_CMI)
 clean:
 	$(RM) $(SRCDIR)/*.cmx $(SRCDIR)/*.cmi $(SRCDIR)/*.o
 	$(RM) $(LEXER_ML) $(PARSER_ML) $(PARSER_MLI)
-	$(RM) $(SRCDIR)/parser.output
+	$(RM) $(SRCDIR)/parser.output runtime/pclrt.o
 
 distclean: clean
-	$(RM) $(EXECUTABLE)
+	$(RM) $(EXECUTABLE) $(RUNTIME)

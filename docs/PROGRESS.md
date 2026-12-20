@@ -280,24 +280,26 @@ Optimize intermediate code for better performance.
 
 ## Phase 6: Final Code Generation (0.5 units - Bonus)
 
-**Status:** Not started
+**Status:** Done at -O0 on the `codegen-o0` branch: `src/codegen.ml` (direct x86-64, no
+register allocation), `runtime/pclrt.c`. 34 of 35 course-repository programs match (the other
+differs in real formatting only). See `guide/CODEGEN_WALKTHROUGH.md`.
 
 **Description:**
 Generate x86-64 assembly code from intermediate code (or LLVM IR).
 
 **Deliverables:**
-- [ ] Choose code generation strategy:
-  - [ ] Option A: Generate x86-64 assembly directly from TAC
+- [x] Choose code generation strategy:
+  - [x] Option A: Generate x86-64 assembly directly from TAC
   - [ ] Option B: Use LLVM backend (easier, but no bonus)
-- [ ] Implement (if not using LLVM):
+- [x] Implement (if not using LLVM):
   - [ ] Register allocation
-  - [ ] Stack frame management (prologue/epilogue)
-  - [ ] Function call conventions (x86-64 ABI)
-  - [ ] Memory addressing for arrays/pointers
-  - [ ] Label and jump instructions
-  - [ ] Built-in function calls (writeInteger, readInteger, etc.)
-- [ ] Generate assembly file (.asm)
-- [ ] Compile to executable using `gcc`/`as`/`ld`
+  - [x] Stack frame management (prologue/epilogue)
+  - [x] Function call conventions (x86-64 ABI)
+  - [x] Memory addressing for arrays/pointers
+  - [x] Label and jump instructions
+  - [x] Built-in function calls (writeInteger, readInteger, etc.)
+- [x] Generate assembly file (.asm)
+- [x] Compile to executable using `gcc`/`as`/`ld`
 
 **Impact:** +0.5 bonus units (if not using LLVM)
 
@@ -316,16 +318,16 @@ above — argument parsing can be scaffolded early, but `-i` only works once Pha
 and `-f`/default `.asm` output only work once Phase 6 exists.
 
 **Deliverables:**
-- [ ] `pclc <file>` — default mode, writes `<basename>.imm` and `<basename>.asm` next to the source
-- [ ] `-o file` — custom executable output path (default `./a.out`)
-- [ ] `-O` — optimization flag (optional, accepted even before Phase 5 exists)
-- [ ] `-f` — read source from stdin, write final code to stdout
+- [x] `pclc <file>` — default mode, writes `<basename>.imm` and `<basename>.asm` next to the source
+- [x] `-o file` — custom executable output path (default `./a.out`)
+- [x] `-O` — optimization flag (optional, accepted even before Phase 5 exists)
+- [x] `-f` — read source from stdin, write final code to stdout
 - [x] `-i` — read source from stdin, write intermediate code to stdout
-- [ ] `pclc` exit code: 0 on success, non-zero on any compile failure
-- [ ] Generated executable exit code: 0 on successful run (verify: `./a.out && ./a.out` on `hello.pcl` prints the greeting twice)
-- [ ] `make` — builds `pclc`
-- [ ] `make clean` — removes generated files (flex/bison output, `.o`), keeps `pclc`
-- [ ] `make distclean` — `make clean` + removes `pclc`
+- [x] `pclc` exit code: 0 on success, non-zero on any compile failure
+- [x] Generated executable exit code: 0 on successful run (verify: `./a.out && ./a.out` on `hello.pcl` prints the greeting twice)
+- [x] `make` — builds `pclc`
+- [x] `make clean` — removes generated files (flex/bison output, `.o`), keeps `pclc`
+- [x] `make distclean` — `make clean` + removes `pclc`
 
 ---
 
@@ -360,16 +362,11 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## Overall Progress
 
-**Current Phase:** Phase 1-4 done, Phase 6 (Final Code Generation) next (Phase 5 optimization
-is bonus-only and can wait)
+**Current Phase:** Phases 1-4 and 6 (-O0) done. Phase 6 is on `codegen-o0`, not yet merged.
 
 **Blockers:** None currently.
 
 **Next Steps:**
-1. Design x86-64 codegen from the TAC (`src/codegen.ml`, currently still a placeholder) -
-   register allocation, stack frames, calling convention (Phase 6).
-2. In doing so, resolve the two addressing concerns Phase 4 deliberately deferred: non-local
-   variable access from a nested procedure, and a by-reference parameter's physical
-   representation at the call boundary (see `guide/TAC_WALKTHROUGH.md`).
-3. Finish wiring `main.ml` into the full CLI contract (SPEC.md §9) - `-f` and the `.asm` half
-   of default mode are currently clear stubs ("not implemented yet") pending Phase 6.
+1. Merge `codegen` / `codegen-o0` into `main`.
+2. Phase 5: optimizations and register allocation under `-O`.
+3. Remaining gaps in `guide/CODEGEN_WALKTHROUGH.md` (runtime checks, some array copies).

@@ -1,80 +1,76 @@
-(* pclc driver. Growing incrementally into the real CLI contract
-   (docs/SPEC.md §9) as each phase lands: parse -> semantic-check (Phase 3)
-   -> generate + emit intermediate code (Phase 4, this file's new part).
-   -f (final code to stdout) and the ".asm" half of default mode aren't
-   implemented yet - Phase 6 doesn't exist - so they're clearly stubbed
-   rather than silently skipped. -o/-O are accepted now (parsed, currently
-   unused) so the flag surface won't need to change again once Phase 6
-   does land. *)
+(* pclc driver (docs/SPEC.md §9): parse, semantic-check, generate the
+   intermediate code, then the x86-64 assembly, then link with the runtime
+   library. -O is accepted but does nothing yet. *)
 
-let report_errors label (errors : Semantic.error list) =
-  let errors = List.sort (fun a b -> compare a.Semantic.line b.Semantic.line) errors in
-  List.iter (fun (e : Semantic.error) -> Printf.eprintf "%s: line %d: %s\n" label e.line e.msg) errors
+let usage = "usage: pclc [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc -f < file.pcl"
 
-(* Parses and semantic-checks; on any failure (lex/parse/semantic error),
-   reports it in the same "<label>: line N: msg" shape used throughout the
-   project and returns None - the caller just needs to know whether to
-   proceed to codegen, not which stage failed. *)
-let parse_and_check (label : string) (lexbuf : Lexing.lexbuf) : Ast.program option =
+let die fmt = Printf.ksprintf (fun s -> prerr_endline ("pclc: " ^ s); exit 1) fmt
+
+type options = { mutable intermediate : bool; mutable final : bool; mutable output : string; mutable file : string option }
+
+let parse_args () =
+  let o = { intermediate = false; final = false; output = "a.out"; file = None } in
+  let rec go = function
+    | [] -> o
+    | "-i" :: rest -> o.intermediate <- true; go rest
+    | "-f" :: rest -> o.final <- true; go rest
+    | "-O" :: rest -> go rest
+    | "-o" :: f :: rest -> o.output <- f; go rest
+    | a :: rest when a <> "" && a.[0] <> '-' && o.file = None -> o.file <- Some a; go rest
+    | _ -> die "%s" usage
+  in
+  go (List.tl (Array.to_list Sys.argv))
+
+(* Parse, check and lower; errors are reported as "<label>: line N: msg". *)
+let front_end (label : string) (ic : in_channel) =
   try
-    let ast = Parser.program Lexer.token lexbuf in
-    let errors = Semantic.check_program ast in
-    if errors = [] then Some ast
-    else begin
-      report_errors label errors;
-      None
-    end
+    let ast = Parser.program Lexer.token (Lexing.from_channel ic) in
+    match Semantic.check_program ast with
+    | [] -> Tac.generate_full ast
+    | errors ->
+        List.sort (fun a b -> compare a.Semantic.line b.Semantic.line) errors
+        |> List.iter (fun (e : Semantic.error) -> Printf.eprintf "%s: line %d: %s\n" label e.line e.msg);
+        exit 1
   with
-  | Lexer.Lex_error msg ->
-      Printf.eprintf "%s: %s\n" label msg;
-      None
-  | Parsing.Parse_error ->
-      Printf.eprintf "%s: line %d: syntax error\n" label (Lexer.current_line ());
-      None
+  | Lexer.Lex_error msg -> die "%s: %s" label msg
+  | Parsing.Parse_error -> die "%s: line %d: syntax error" label (Lexer.current_line ())
+  | Tac.Not_supported msg -> die "%s: %s" label msg
+
+let final_code label (quads, units) =
+  try Codegen.generate quads units with Tac.Not_supported msg -> die "%s: %s" label msg
+
+let write path text =
+  try
+    let oc = open_out path in
+    output_string oc text;
+    close_out oc
+  with Sys_error msg -> die "%s" msg
+
+(* libpclrt.a is built next to the pclc executable. *)
+let link asm output =
+  let runtime = Filename.concat (Filename.dirname Sys.executable_name) "libpclrt.a" in
+  let cmd = Filename.quote_command "gcc" [ "-o"; output; asm; runtime; "-lm" ] in
+  if Sys.command cmd <> 0 then die "assembling/linking failed"
 
 let () =
-  let args = List.tl (Array.to_list Sys.argv) in
-  let has_flag f = List.mem f args in
-  let positional = List.filter (fun a -> String.length a = 0 || a.[0] <> '-') args in
-  if has_flag "-f" then begin
-    prerr_endline "pclc: -f (final code generation) is not implemented yet (Phase 6)";
-    exit 1
-  end
-  else if has_flag "-i" then begin
-    let lexbuf = Lexing.from_channel stdin in
-    match parse_and_check "stdin" lexbuf with
-    | None -> exit 1
-    | Some ast -> (
-        match Tac.generate ast with
-        | quads -> Tac.print_quads quads
-        | exception Tac.Not_supported msg ->
-            Printf.eprintf "pclc: stdin: %s\n" msg;
-            exit 1)
-  end
+  let o = parse_args () in
+  if o.intermediate then Tac.print_quads (fst (front_end "stdin" stdin))
+  else if o.final then print_string (final_code "stdin" (front_end "stdin" stdin))
   else
-    match positional with
-    | [] ->
-        prerr_endline "usage: pclc <file.pcl> [-o file] [-O] [-f] [-i]";
-        exit 1
-    | filename :: _ -> (
-        match open_in filename with
-        | exception Sys_error msg ->
-            Printf.eprintf "pclc: %s\n" msg;
-            exit 1
-        | ic -> (
-            let lexbuf = Lexing.from_channel ic in
-            let result = parse_and_check filename lexbuf in
-            close_in ic;
-            match result with
-            | None -> exit 1
-            | Some ast -> (
-                match Tac.generate ast with
-                | exception Tac.Not_supported msg ->
-                    Printf.eprintf "pclc: %s: %s\n" filename msg;
-                    exit 1
-                | quads ->
-                    let base = Filename.remove_extension filename in
-                    let oc = open_out (base ^ ".imm") in
-                    Tac.write_quads oc quads;
-                    close_out oc;
-                    prerr_endline "pclc: note: final code generation (.asm) is not implemented yet (Phase 6)")))
+    match o.file with
+    | None -> die "%s" usage
+    | Some file ->
+        let ic = try open_in file with Sys_error msg -> die "%s" msg in
+        let ((quads, _) as ir) = front_end file ic in
+        close_in ic;
+        let asm = final_code file ir in
+        let base = Filename.remove_extension file in
+        let imm = open_out (base ^ ".imm") in
+        Tac.write_quads imm quads;
+        close_out imm;
+        write (base ^ ".asm") asm;
+        (* gcc picks the input language by suffix, and does not know .asm *)
+        let s = Filename.temp_file "pclc" ".s" in
+        write s asm;
+        link s o.output;
+        Sys.remove s
