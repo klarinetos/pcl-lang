@@ -1,0 +1,52 @@
+# Build requirements
+
+`pclc` is written in OCaml. Each target also needs a C toolchain to build the runtime library
+and to assemble and link your programs.
+
+Package names below are for Ubuntu (including Ubuntu under WSL2 on Windows).
+
+## All targets
+
+```bash
+sudo apt update
+sudo apt install ocaml make gcc
+```
+
+`ocaml` provides `ocamlopt`, `ocamllex` and `ocamlyacc` (tested with 4.14). No opam packages
+are needed.
+
+## Per target
+
+| Target | Extra packages | Build | Compile a program |
+|---|---|---|---|
+| Linux x86-64 (default) | none | `make` | `./pclc prog.pcl` |
+| Windows x86-64 | `gcc-mingw-w64-x86-64` | `make windows` | `./pclc --windows prog.pcl` |
+| Linux ARM64 | `gcc-aarch64-linux-gnu` | `make arm64` | `./pclc --arm64-linux prog.pcl` |
+| macOS Apple Silicon (**untested**) | see below | `make` | `./pclc --mac prog.pcl` |
+
+The default output is `a.out`, or `a.exe` for Windows.
+
+### Windows
+
+Install WSL2 first (PowerShell as Administrator: `wsl --install -d Ubuntu`). `pclc` runs
+inside WSL; only the programs it produces with `--windows` run natively on Windows.
+
+### Linux ARM64
+
+To run ARM64 programs on an x86-64 machine, also install the emulator:
+
+```bash
+sudo apt install qemu-user
+qemu-aarch64 ./a.out
+```
+
+### macOS
+
+Run everything on the Mac itself:
+
+```bash
+xcode-select --install      # clang (used as gcc), make, ar
+brew install ocaml
+```
+
+Always pass `--mac`; without it `pclc` emits x86-64 Linux assembly, which will not build there.
