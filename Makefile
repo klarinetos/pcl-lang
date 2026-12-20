@@ -19,7 +19,7 @@ PARSER_ML = $(SRCDIR)/parser.ml
 PARSER_MLI = $(SRCDIR)/parser.mli
 
 # Object files
-OBJS = $(SRCDIR)/ast.cmx $(SRCDIR)/parser.cmx $(SRCDIR)/lexer.cmx $(SRCDIR)/symtab.cmx $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx $(SRCDIR)/main.cmx
+OBJS = $(SRCDIR)/ast.cmx $(SRCDIR)/parser.cmx $(SRCDIR)/lexer.cmx $(SRCDIR)/symtab.cmx $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx $(SRCDIR)/codegen_arm64.cmx $(SRCDIR)/main.cmx
 PARSER_CMI = $(SRCDIR)/parser.cmi
 AST_CMI = $(SRCDIR)/ast.cmi
 
@@ -28,7 +28,7 @@ EXECUTABLE = pclc
 RUNTIME = libpclrt.a
 CC = gcc
 
-.PHONY: all windows clean distclean
+.PHONY: all windows arm64 clean distclean
 
 all: $(EXECUTABLE) $(RUNTIME)
 
@@ -38,6 +38,13 @@ windows: all libpclrt-win.a
 libpclrt-win.a: runtime/pclrt.c
 	x86_64-w64-mingw32-gcc -O2 -c -o runtime/pclrt-win.o $<
 	x86_64-w64-mingw32-ar rcs $@ runtime/pclrt-win.o
+
+# Runtime for "pclc --arm64-linux"; needs gcc-aarch64-linux-gnu.
+arm64: all libpclrt-arm64.a
+
+libpclrt-arm64.a: runtime/pclrt.c
+	aarch64-linux-gnu-gcc -O2 -c -o runtime/pclrt-arm64.o $<
+	aarch64-linux-gnu-ar rcs $@ runtime/pclrt-arm64.o
 
 # The standard library that compiled PCL programs link against.
 $(RUNTIME): runtime/pclrt.c
@@ -53,7 +60,7 @@ $(LEXER_ML): $(LEXER) $(PARSER_MLI)
 $(PARSER_ML) $(PARSER_MLI): $(PARSER)
 	$(OCAMLYACC) -v -b $(SRCDIR)/parser $<
 
-$(SRCDIR)/main.cmx: $(SRCDIR)/main.ml $(PARSER_CMI) $(AST_CMI) $(LEXER_ML) $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx
+$(SRCDIR)/main.cmx: $(SRCDIR)/main.ml $(PARSER_CMI) $(AST_CMI) $(LEXER_ML) $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx $(SRCDIR)/codegen_arm64.cmx
 	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
 
 $(SRCDIR)/symtab.cmx: $(SRCDIR)/symtab.ml $(AST_CMI)
@@ -63,6 +70,9 @@ $(SRCDIR)/semantic.cmx: $(SRCDIR)/semantic.ml $(SRCDIR)/symtab.cmx $(AST_CMI)
 	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
 
 $(SRCDIR)/tac.cmx: $(SRCDIR)/tac.ml $(SRCDIR)/symtab.cmx $(AST_CMI)
+	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
+
+$(SRCDIR)/codegen_arm64.cmx: $(SRCDIR)/codegen_arm64.ml $(SRCDIR)/codegen.cmx
 	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
 
 $(SRCDIR)/codegen.cmx: $(SRCDIR)/codegen.ml $(SRCDIR)/tac.cmx $(AST_CMI)
@@ -83,7 +93,7 @@ $(SRCDIR)/lexer.cmx: $(LEXER_ML) $(PARSER_CMI)
 clean:
 	$(RM) $(SRCDIR)/*.cmx $(SRCDIR)/*.cmi $(SRCDIR)/*.o
 	$(RM) $(LEXER_ML) $(PARSER_ML) $(PARSER_MLI)
-	$(RM) $(SRCDIR)/parser.output runtime/pclrt.o runtime/pclrt-win.o
+	$(RM) $(SRCDIR)/parser.output runtime/pclrt.o runtime/pclrt-win.o runtime/pclrt-arm64.o
 
 distclean: clean
-	$(RM) $(EXECUTABLE) $(RUNTIME) libpclrt-win.a
+	$(RM) $(EXECUTABLE) $(RUNTIME) libpclrt-win.a libpclrt-arm64.a

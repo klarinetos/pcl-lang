@@ -1,9 +1,17 @@
 (* pclc driver (docs/SPEC.md §9): parse, semantic-check, generate the
    intermediate code, then the x86-64 assembly, then link with the runtime
    library. -O is accepted but does nothing yet. --windows produces a
-   Windows program instead, using the mingw-w64 cross-compiler. *)
+   Windows program instead, using the mingw-w64 cross-compiler. --mac
+   targets Apple Silicon (run pclc on the Mac itself); --arm64-linux
+   cross-compiles for ARM Linux, mainly to test the ARM backend. *)
 
-let usage = "usage: pclc [--windows] [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [--windows] -f < file.pcl"
+type target = X86_linux | Windows | Arm_mac | Arm_linux
+
+let target = ref X86_linux
+
+let usage =
+  "usage: pclc [target] [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [target] -f < file.pcl\n\
+   target: --windows, --mac or --arm64-linux (default: x86-64 Linux)"
 
 let die fmt = Printf.ksprintf (fun s -> prerr_endline ("pclc: " ^ s); exit 1) fmt
 
@@ -16,7 +24,9 @@ let parse_args () =
     | "-i" :: rest -> o.intermediate <- true; go rest
     | "-f" :: rest -> o.final <- true; go rest
     | "-O" :: rest -> go rest
-    | "--windows" :: rest -> Codegen.windows := true; go rest
+    | "--windows" :: rest -> target := Windows; go rest
+    | "--mac" :: rest -> target := Arm_mac; go rest
+    | "--arm64-linux" :: rest -> target := Arm_linux; go rest
     | "-o" :: f :: rest -> o.output <- f; go rest
     | a :: rest when a <> "" && a.[0] <> '-' && o.file = None -> o.file <- Some a; go rest
     | _ -> die "%s" usage
@@ -39,7 +49,15 @@ let front_end (label : string) (ic : in_channel) =
   | Tac.Not_supported msg -> die "%s: %s" label msg
 
 let final_code label (quads, units) =
-  try Codegen.generate quads units with Tac.Not_supported msg -> die "%s: %s" label msg
+  try
+    match !target with
+    | X86_linux | Windows ->
+        Codegen.windows := !target = Windows;
+        Codegen.generate quads units
+    | Arm_mac | Arm_linux ->
+        Codegen_arm64.mac := !target = Arm_mac;
+        Codegen_arm64.generate quads units
+  with Tac.Not_supported msg -> die "%s: %s" label msg
 
 let write path text =
   try
@@ -50,13 +68,17 @@ let write path text =
 
 (* libpclrt.a is built next to the pclc executable. *)
 let link asm output =
-  let windows = !Codegen.windows in
-  let library = if windows then "libpclrt-win.a" else "libpclrt.a" in
+  (* On a Mac, the native "make" builds libpclrt.a for ARM and "gcc" is
+     clang, so only the cross targets need their own names. *)
+  let gcc, library, extra =
+    match !target with
+    | X86_linux | Arm_mac -> ("gcc", "libpclrt.a", [])
+    (* Windows gives 2 MB of stack by default; match Linux's 8. *)
+    | Windows -> ("x86_64-w64-mingw32-gcc", "libpclrt-win.a", [ "-static"; "-Wl,--stack,8388608" ])
+    | Arm_linux -> ("aarch64-linux-gnu-gcc", "libpclrt-arm64.a", [ "-static" ])
+  in
   let runtime = Filename.concat (Filename.dirname Sys.executable_name) library in
-  let gcc = if windows then "x86_64-w64-mingw32-gcc" else "gcc" in
-  (* Windows gives 2 MB of stack by default; match Linux's 8. *)
-  let extra = if windows then [ "-static"; "-Wl,--stack,8388608" ] else [] in
-  let output = if output <> "" then output else if windows then "a.exe" else "a.out" in
+  let output = if output <> "" then output else if !target = Windows then "a.exe" else "a.out" in
   let cmd = Filename.quote_command gcc ([ "-o"; output; asm; runtime; "-lm" ] @ extra) in
   if Sys.command cmd <> 0 then die "assembling/linking failed"
 
