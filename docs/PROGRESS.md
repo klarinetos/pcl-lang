@@ -345,26 +345,39 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## Testing Progress
 
+`make test` compiles and runs the 6 examples below, 2 edge-case programs in `test/extra/`, and
+the course repository's programs (35 valid, 35 that must be rejected; downloaded into the
+git-ignored `test/ntua/`). Result: 77 pass and 1 differs only in how reals are printed.
+
 | Example | Status | Notes |
 |---------|--------|-------|
-| hello.pcl | Not started | Basic I/O |
-| primes.pcl | Not started | Functions, loops, logic |
-| hanoi.pcl | Not started | Recursion, strings |
-| reverse.pcl | Not started | Arrays, strings |
-| bsort.pcl | Not started | Array manipulation |
-| mean.pcl | Not started | Reals, arithmetic |
+| hello.pcl | Passing | Basic I/O |
+| primes.pcl | Passing | Functions, loops, logic |
+| hanoi.pcl | Passing | Recursion, strings |
+| reverse.pcl | Passing | Arrays, strings |
+| bsort.pcl | Passing | Array manipulation |
+| mean.pcl | Passing | Reals, arithmetic |
+
+---
+
+## Releases (not part of the course requirements)
+
+`.github/workflows/release.yml` builds and tests on x86-64 Linux, ARM64 Linux, Apple Silicon
+and Windows on every push to `main`/`releases`, and publishes on a `v*` tag: archives, `.deb`
+packages, a Windows zip and setup wizard (with a bundled MSYS2 assembler and linker, their
+licenses and sources) and a build attestation. Homebrew: `klarinetos/homebrew-tap`. MIT licensed. See
+`guide/RELEASES_WALKTHROUGH.md`.
 
 ---
 
 ## Overall Progress
 
-**Current Phase:** Phases 1-4 and 6 (-O0) done and merged into `main`. They were built on these branches, each
-built on the previous: `codegen`, `codegen-o0` (Linux x86-64), `codegen-o0-windows`,
-`codegen-o0-arm64` (ARM Linux and macOS), then `releases` (CI and releases). GitHub Actions
-runs `make test` on x86-64 Linux, ARM64 Linux and Apple Silicon. See `requirements.md`.
+**Current Phase:** Phases 1-4 and 6 (-O0) done and merged into `main`.
 
 **Blockers:** None currently.
 
 **Next Steps:**
 1. Phase 5: optimizations under `-O`.
 2. Remaining gaps in `guide/CODEGEN_WALKTHROUGH.md` (runtime checks, some array copies).
+3. Intel Mac: code is on the `macos-x86` branch, never assembled or run; add a
+   `macos-15-intel` build to test it before merging.

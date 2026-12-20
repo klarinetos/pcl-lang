@@ -226,8 +226,9 @@ jobs:
         with:
           merge-multiple: true
 
-      - name: Checksums
-        run: sha256sum pcl-lang-* mingw-w64-* > SHA256SUMS
+      # One file, so the sources do not bury the downloads on the release page.
+      - name: Pack the source code of the bundled Windows tools
+        run: tar -cf windows-toolchain-sources.tar mingw-w64-*
 
       - name: Attest that these files were built here
         uses: actions/attest-build-provenance@v2
@@ -240,8 +241,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" pcl-lang-* mingw-w64-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$GITHUB_REF_NAME" pcl-lang-* windows-toolchain-sources.tar --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$GITHUB_REF_NAME" pcl-lang-* mingw-w64-* SHA256SUMS \
+            gh release create "$GITHUB_REF_NAME" pcl-lang-* windows-toolchain-sources.tar \
               --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
           fi
