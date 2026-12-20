@@ -106,19 +106,24 @@ jobs:
             tar -czf "$dir.tar.gz" "$dir"
           fi
 
-      # On Windows the zip must work with no gcc of the machine's own.
       - name: Try the packaged download
-        shell: bash
+        if: runner.os != 'Windows'
         run: |
           mkdir unpacked
-          if [ "$RUNNER_OS" = Windows ]; then
-            7z x pcl-lang-${{ matrix.name }}.zip -ounpacked > /dev/null
-            export PATH=/usr/bin
-            if command -v gcc x86_64-w64-mingw32-gcc; then echo "gcc still on PATH"; exit 1; fi
-          else
-            tar -xzf pcl-lang-${{ matrix.name }}.tar.gz -C unpacked
-          fi
+          tar -xzf pcl-lang-${{ matrix.name }}.tar.gz -C unpacked
           bash test/try_package.sh unpacked/pcl-lang-${{ matrix.name }}
+
+      # The zip must work with no gcc of the machine's own. The job's usual
+      # bash is Cygwin's, which has one, so use Git Bash with a bare PATH.
+      - name: Try the packaged download (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          7z x pcl-lang-${{ matrix.name }}.zip -ounpacked | Out-Null
+          $env:PATH = "C:\Windows\System32"
+          $env:BASH_ENV = ""
+          & "C:\Program Files\Git\bin\bash.exe" -c 'if command -v gcc x86_64-w64-mingw32-gcc; then echo gcc still on PATH; exit 1; fi; bash test/try_package.sh unpacked/pcl-lang-${{ matrix.name }}'
+          exit $LASTEXITCODE
 
       - uses: actions/upload-artifact@v4
         with:
