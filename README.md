@@ -23,7 +23,8 @@ Prebuilt `pclc` is on the [releases page](https://github.com/klarinetos/pcl-lang
 | Debian, Ubuntu | `pcl-lang-linux-x86_64.deb` or `-arm64.deb` | nothing: `apt` installs `gcc` |
 | Other Linux | `pcl-lang-linux-x86_64.tar.gz` or `-arm64.tar.gz` | `gcc` |
 | macOS (Apple Silicon) | `pcl-lang-macos-arm64.tar.gz` | `xcode-select --install` |
-| Windows x86-64 | `pcl-lang-windows-x86_64.zip` | nothing |
+| Windows x86-64 | `pcl-lang-windows-x86_64-setup.exe` (installer) | nothing |
+| Windows x86-64, without installing | `pcl-lang-windows-x86_64.zip` | nothing |
 
 Debian and Ubuntu:
 
@@ -32,6 +33,9 @@ curl -LO https://github.com/klarinetos/pcl-lang/releases/latest/download/pcl-lan
 sudo apt install ./pcl-lang-linux-x86_64.deb
 pclc hello.pcl && ./a.out
 ```
+
+On Windows, run the setup program. It installs for your user only and can add `pclc` to your
+`PATH`. It is not code-signed, so SmartScreen may warn: click *More info*, then *Run anyway*.
 
 Otherwise unpack the archive, keep its contents together, and add the folder to your `PATH`.
 

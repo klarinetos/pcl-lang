@@ -134,6 +134,34 @@ jobs:
           & "C:\Program Files\Git\bin\bash.exe" -c 'if command -v gcc x86_64-w64-mingw32-gcc; then echo gcc still on PATH; exit 1; fi; bash test/try_package.sh unpacked/pcl-lang-${{ matrix.name }}'
           exit $LASTEXITCODE
 
+      # Build it, install silently, use the installed pclc, and uninstall.
+      - name: Build and try the setup wizard
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $version = '0.0.0'
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $version = $env:GITHUB_REF_NAME.Substring(1) }
+          $setup = 'pcl-lang-${{ matrix.name }}-setup'
+          & $iscc /Q "/DVersion=$version" "/DSource=$PWD\pcl-lang-${{ matrix.name }}" "/O$PWD" "/F$setup" packaging\pclc.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          $app = "$env:LOCALAPPDATA\Programs\pclc"
+          Start-Process ".\$setup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          if ([Environment]::GetEnvironmentVariable('Path','User') -notlike "*$app*") { throw 'not added to PATH' }
+          $env:PATH = "C:\Windows\System32;$app"
+          Copy-Item test\hello.pcl installed.pcl
+          pclc -o installed.exe installed.pcl
+          if ($LASTEXITCODE) { throw 'the installed pclc failed' }
+          if ((.\installed.exe | Out-String).Trim() -ne 'Hello world!') { throw 'wrong output' }
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 5
+          if ([Environment]::GetEnvironmentVariable('Path','User') -like "*$app*") { throw 'left on PATH' }
+          if (Test-Path "$app\pclc.exe") { throw 'not uninstalled' }
+          Write-Output 'setup wizard: install, compile and uninstall all worked'
+
       - uses: actions/upload-artifact@v4
         with:
           name: pcl-lang-${{ matrix.name }}
@@ -141,6 +169,7 @@ jobs:
             pcl-lang-${{ matrix.name }}.tar.gz
             pcl-lang-${{ matrix.name }}.zip
             pcl-lang-${{ matrix.name }}.deb
+            pcl-lang-${{ matrix.name }}-setup.exe
 
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'

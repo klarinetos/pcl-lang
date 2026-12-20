@@ -37,7 +37,7 @@ The `build` job runs once per row of its `matrix`:
 | `linux-x86_64` | `ubuntu-22.04` | `.tar.gz`, `.deb` |
 | `linux-arm64` | `ubuntu-22.04-arm` | `.tar.gz`, `.deb` |
 | `macos-arm64` | `macos-15` (Apple Silicon) | `.tar.gz` |
-| `windows-x86_64` | `windows-latest` | `.zip` |
+| `windows-x86_64` | `windows-latest` | `.zip`, setup wizard |
 
 Each one builds `pclc`, runs the tests, packages it, then **unpacks the package and uses it**.
 On Windows that last step runs with no `gcc` of the machine's own.
@@ -59,6 +59,14 @@ installation into `mingw/`, where `pclc.exe` looks first. Several of them are GP
 requires offering their source code: the script records each MSYS2 package it copied from,
 downloads that exact version's source archive, includes the license texts, and the release
 attaches the archives. If a source or a required license is missing, the build fails.
+
+## The Windows setup wizard
+
+`packaging/pclc.iss` is an [Inno Setup](https://jrsoftware.org/isinfo.php) script that packs
+the same files as the zip. It installs into `%LOCALAPPDATA%\Programs\pclc` without
+administrator rights, optionally adds that folder to the user's `PATH`, and its uninstaller
+removes both. The workflow installs it silently, compiles a program with the installed `pclc`,
+uninstalls it, and checks that nothing was left behind.
 
 ## One `pclc` per platform
 
