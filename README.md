@@ -14,6 +14,13 @@ PCL is a statically-typed, procedural language with Pascal-like syntax. It featu
 
 This compiler implements the PCL language specification for NTUA's Compilers course.
 
+## Download
+
+Prebuilt `pclc` for Linux (x86-64 and ARM64) and macOS (Apple Silicon) is on the
+[releases page](https://github.com/klarinetos/pcl-lang/releases). Unpack it and run
+`./pclc examples/hello.pcl && ./a.out`; you still need `gcc` (on macOS,
+`xcode-select --install`). On Windows, use the Linux x86-64 download inside WSL.
+
 ## Installation
 
 You need OCaml 4.14 or newer (with `ocamllex` and `ocamlyacc`, which come with it), `make` and
@@ -47,14 +54,12 @@ anywhere on your machine.
 `pclc` is a Linux program, so always run it through `wsl`. To produce programs that run on
 Windows itself, see [Targets](#targets).
 
-### macOS (Apple Silicon, untested)
+### macOS (Apple Silicon)
 
 ```bash
 xcode-select --install
 brew install ocaml
 ```
-
-Pass `--mac` to `pclc`.
 
 ## Building
 
@@ -107,8 +112,11 @@ The exit code is 0 on success and non-zero if compilation fails.
 |---|---|---|
 | Linux x86-64 (default) | `make` | `./pclc program.pcl` |
 | Windows x86-64 (`.exe`) | `make windows` | `./pclc --windows program.pcl` |
-| Linux ARM64 (tested under QEMU) | `make arm64` | `./pclc --arm64-linux program.pcl` |
-| macOS Apple Silicon (**untested**) | `make` on the Mac | `./pclc --mac program.pcl` |
+| Linux ARM64 (cross-compiled from x86-64) | `make arm64` | `./pclc --arm64-linux program.pcl` |
+| macOS Apple Silicon | `make` on the Mac | `./pclc program.pcl` |
+
+On ARM64 Linux and on Apple Silicon, `make` and a plain `./pclc program.pcl` compile for that
+machine.
 
 ## Example
 

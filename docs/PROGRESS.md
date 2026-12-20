@@ -357,13 +357,13 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## Overall Progress
 
-**Current Phase:** Phases 1-4 and 6 (-O0) done, not yet merged into `main`. Branches, each
+**Current Phase:** Phases 1-4 and 6 (-O0) done and merged into `main`. They were built on these branches, each
 built on the previous: `codegen`, `codegen-o0` (Linux x86-64), `codegen-o0-windows`,
-`codegen-o0-arm64` (ARM Linux tested under QEMU; macOS untested). See `requirements.md`.
+`codegen-o0-arm64` (ARM Linux and macOS), then `releases` (CI and releases). GitHub Actions
+runs `make test` on x86-64 Linux, ARM64 Linux and Apple Silicon. See `requirements.md`.
 
 **Blockers:** None currently.
 
 **Next Steps:**
-1. Merge `codegen-o0-arm64` (which contains the others) into `main`; test `--mac` on a Mac.
-2. Phase 5: optimizations and register allocation under `-O`.
-3. Remaining gaps in `guide/CODEGEN_WALKTHROUGH.md` (runtime checks, some array copies).
+1. Phase 5: optimizations under `-O`.
+2. Remaining gaps in `guide/CODEGEN_WALKTHROUGH.md` (runtime checks, some array copies).

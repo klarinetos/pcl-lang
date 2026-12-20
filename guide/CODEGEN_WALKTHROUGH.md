@@ -80,11 +80,11 @@ programs (the same formatting difference), the edge cases, and large stack frame
 
 `src/codegen_arm64.ml` is the same -O0 scheme for AArch64. The ARM Linux output is tested
 under QEMU: the 6 local programs match x86, 34 of 35 course programs match (the same
-formatting difference), and the edge cases and large stack frames pass. **The macOS output
-has never been assembled or run**; its symbol names, relocations and data directives differ.
+formatting difference), and the edge cases and large stack frames pass. The release workflow
+also runs `make test` natively on ARM64 Linux and on an Apple Silicon Mac, and it passes on
+both (see `guide/RELEASES_WALKTHROUGH.md`).
 
-- Apple Silicon: on the Mac, `make` then `./pclc --mac program.pcl`. The default target is
-  x86-64 Linux, so `--mac` is required.
+- Apple Silicon: on the Mac, `make` then `./pclc program.pcl`.
 - ARM Linux: `make arm64` then `./pclc --arm64-linux program.pcl` (needs
   `gcc-aarch64-linux-gnu`; `qemu-user` can run the result on x86). This exists so the backend
   can be tested without a Mac; it does not check the Mach-O syntax.

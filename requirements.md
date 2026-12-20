@@ -22,7 +22,7 @@ are needed.
 | Linux x86-64 (default) | none | `make` | `./pclc prog.pcl` |
 | Windows x86-64 | `gcc-mingw-w64-x86-64` | `make windows` | `./pclc --windows prog.pcl` |
 | Linux ARM64 | `gcc-aarch64-linux-gnu` | `make arm64` | `./pclc --arm64-linux prog.pcl` |
-| macOS Apple Silicon (**untested**) | see below | `make` | `./pclc --mac prog.pcl` |
+| macOS Apple Silicon | see below | `make` | `./pclc prog.pcl` |
 
 The default output is `a.out`, or `a.exe` for Windows.
 
@@ -49,4 +49,6 @@ xcode-select --install      # clang (used as gcc), make, ar
 brew install ocaml
 ```
 
-Always pass `--mac`; without it `pclc` emits x86-64 Linux assembly, which will not build there.
+A `pclc` built on a Mac compiles for Apple Silicon by default. Intel Macs are not supported.
+
+On an ARM64 Linux machine, plain `make` is enough: the default target is that machine.
