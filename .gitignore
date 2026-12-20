@@ -15,3 +15,4 @@ libpclrt-win.a
 libpclrt-arm64.a
 test/ntua/
 runtime/*.o
+src/host.ml

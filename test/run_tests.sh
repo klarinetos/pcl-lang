@@ -22,6 +22,12 @@ if [ ! -f "$COURSE/.complete" ]; then
   fi
 fi
 
+# macOS has no "timeout" command.
+if ! command -v timeout > /dev/null; then
+  timeout() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+  export -f timeout
+fi
+
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export ROOT WORK
@@ -43,7 +49,7 @@ export KNOWN
 run_one() {
   local src=$1 base=${1%.pcl} name dir
   name=$(basename "$base")
-  dir=$(mktemp -d -p "$WORK")
+  dir=$(mktemp -d "$WORK/XXXXXX")
   cp "$(resolve "$src")" "$dir/$name.pcl"
   if ! timeout 60 "$ROOT/pclc" -o "$dir/a.out" "$dir/$name.pcl" > "$dir/log" 2>&1; then
     echo "FAIL $src (does not compile: $(head -1 "$dir/log" | sed 's|.*/||'))"
