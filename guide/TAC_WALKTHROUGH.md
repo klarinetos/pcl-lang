@@ -54,38 +54,23 @@ independent program (see `guide/TCI_WALKTHROUGH.md`) that has to resolve a block
 it. Fixed by using the reserved keyword `"program"` as the top-level block's name instead -
 guaranteed collision-free, since no declared identifier can ever equal a keyword (SPEC.md §1).
 
-## The one design insight that shaped everything else: no type-inference pass needed
+## Types: a side table, not part of the quadruples
 
-The AST carries no types (Semantic.check_program returns an error list, not a decorated tree),
-so the natural assumption going in was "codegen needs to redo some amount of type inference,
-the same way `interp.ml` redoes a small amount of its own." It turns out it doesn't, almost
-anywhere:
+The quadruple text carries no types, and the AST is not annotated by semantic analysis. A
+backend needs them (integer and real use different instructions, `char` is 1 byte), so
+`tac.ml` records them while generating:
 
-- **Arithmetic opcodes stay the same text regardless of int-vs-real** (`+` either way) — a
-  backend resolves the actual instruction by re-consulting operand types from its own
-  symbol/stack-frame pass. Phase 4 doesn't need to decide this.
-- **`array`'s addressing is symbolic** (no byte-stride baked in) — computing a real offset
-  needs `sizeof(element)`, which is explicitly a Phase 6 backend concern once real memory
-  layout exists.
-- **A boolean value and a boolean branch condition need no different treatment based on
-  surrounding context** — only the *expression's own AST shape* matters (see "Jumping code"
-  below), never what it's being assigned into or compared against.
-- **By-reference parameters are referenced exactly like any other local** (a bare name) inside
-  their own unit — the indirection only matters at the *call site* (see below), never at
-  ordinary reads/writes within the body.
+- `generate_full` returns the quadruples plus one `unit_info` per unit: parent, nesting level,
+  parameters, locals, the unit declaring each visible variable, and the type of every temporary.
+- Each temporary gets its type when it is created (`new_temp st ty`), derived from its operands
+  with `type_of`.
+- Arithmetic opcodes stay the same for integer and real; the backend picks the instruction from
+  the types and converts integer operands of a real operation itself.
 
-The one place real static-type information genuinely is needed: `new`/`dispose`'s `sizeof`.
-Rather than build a general inference pass just for two statements, `pointee_typ_of_lvalue`
-does the minimum Symtab lookup to recover one declared type — deliberately not generalized to
-anything fancier than a bare variable target, since none of the 6 canonical test files use
-`new`/`dispose` at all (verified separately; see below).
+`generate` returns only the quadruples, for `-i` and the `.imm` file.
 
-The only type information this module *does* need at all is at **call sites** — resolving a
-name to its subprogram signature (formal-by-ref flags, return-or-not) so `gen_args`/`gen_call`
-know what to emit. That needs the same scope-walking Semantic already does, so `generate` just
-re-walks `Symtab` the same way (`push_scope`/`declare`/`pop_scope`, including the stdlib
-signatures pushed into the outermost scope first) — not a copy of Semantic's validation logic,
-just its traversal shape, with checks removed since the input is already known-valid.
+The generator re-walks `Symtab` as `Semantic` does, which also lets a call site resolve to the
+right unit. Two units with the same name are told apart in the output (`helper`, `helper$1`).
 
 ## Jumping code for booleans (why and/or/not/relops are special)
 
@@ -144,7 +129,7 @@ A string literal (`EString`) is handled the same way, through a `data` pseudo-op
 back a temp behaving exactly like any other array-of-char base — nothing downstream needs to
 know a given base came from a literal rather than a declared variable.
 
-## What's deliberately deferred to Phase 6, not solved here
+## What the quadruples leave to the backend
 
 - **Non-local variable access.** A nested procedure reading an *enclosing* unit's local is
   emitted as a bare name, exactly like any other variable — no static/access-link mechanics at
@@ -152,25 +137,23 @@ know a given base came from a literal rather than a declared variable.
   top-level `r`.
 - **By-reference parameter representation.** Referenced as a bare name within its own unit (see
   above); the fact that it's "really" an indirection only changes codegen at the call site.
-- **Whole-array-to-array assignment.** `Semantic.assignment_compatible` legally allows `x := y`
-  when both sides have the exact same array type — but lowering that needs a bulk-copy
-  sequence (a loop, or a `memcpy`-style pseudo-op) this module doesn't generate; it raises
-  `Not_supported` instead of silently emitting something wrong. Not exercised by any of the 6
-  canonical test files.
+- **Whole-array assignment** is a plain `:=` (a string literal on the right is a `data` temp);
+  the backend copies the bytes. Copying an array that is itself an element of an array is still
+  unsupported.
 - **Array-bounds / nil-dereference checking.** SPEC.md doesn't ask for runtime checks in the
   IR itself, and none are emitted — `array`/`=*`/`*=` trust their operands the way the
   interpreter's own `type_of_lvalue`/`type_of_expr` already do.
 
-## main.ml: growing the CLI contract incrementally
+## Temporaries and labels
 
-`main.ml` now does what SPEC.md §9's `-i` flag and default mode ask for, as far as Phase 4
-allows: parse → semantic-check → generate → print (`-i`, to stdout) or write (default mode,
-`<basename>.imm` next to the source). `-f` and the `.asm` half of default mode are clearly
-stubbed ("not implemented yet (Phase 6)") rather than silently skipped or faked. `-o`/`-O` are
-parsed and accepted now (currently unused) so the flag surface won't need to change again once
-Phase 6 lands.
+Generated temporaries are `$t0, $t1, ...` and labels `$L0, $L1, ...`, restarting in each unit.
+The `$` keeps them from colliding with user identifiers. In `x + f()`, `x` is copied to a
+temporary before the call, so operands are evaluated left to right.
 
 ## How I actually verified this works
+
+This records the first Phase 4 verification; for later checks that run the generated code, see
+`guide/TCI_WALKTHROUGH.md` and `guide/CODEGEN_WALKTHROUGH.md`.
 
 Built with the same OCaml 4.14.1 WSL Ubuntu setup as every previous phase; `make` produces
 `pclc` cleanly with no warnings.
@@ -215,10 +198,8 @@ generated, hand-traced, then deleted — same convention as every previous phase
 - The `-i` flag against `hello.pcl` via stdin — confirmed byte-for-byte identical output to
   the default-mode `.imm` file for the same source.
 
-## What's still unverified / known gaps
+## Known gaps
 
-- Non-local access has no addressing mechanism in the TAC, and whole-array assignment is not
-  generated at all (see "deferred to Phase 6" above).
 - The exact opcode mnemonics are this project's own invention, not confirmed against the
   course's actual lecture material (see the top of this document).
 - No optimization (Phase 5) has run — the TAC is intentionally naive/unoptimized (e.g.

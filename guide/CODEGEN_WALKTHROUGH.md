@@ -1,10 +1,12 @@
 # Final Code Generation Walkthrough (-O0)
 
-Explainer for Phase 6 on the `codegen-o0` branch. A one-time reference, not kept in sync.
+Explainer for Phase 6: `codegen-o0` (Linux), then the Windows and ARM branches built on it. A one-time reference, not kept in sync.
 
 ## Files
 
 - `src/codegen.ml` - quadruples to x86-64 (Intel syntax, GNU assembler).
+- `src/codegen_arm64.ml` - the same for AArch64 (ARM branch only).
+- `requirements.md` - what to install for each target.
 - `runtime/pclrt.c` - the standard library, built into `libpclrt.a`.
 - `src/tac.ml` - now also returns a side table (`generate_full`).
 - `src/main.ml` - the command line: `.imm`, `.asm`, executable, `-i`, `-f`, `-o`.
