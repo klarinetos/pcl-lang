@@ -111,9 +111,11 @@ pclc -i < hello.pcl       # print intermediate code to stdout
 pclc -f < hello.pcl       # print assembly to stdout
 ```
 
-By default `pclc` compiles for the machine it runs on. `--windows`, `--mac`, `--mac-intel` and
-`--arm64-linux` choose another target, which can need extra tools; see
-[BUILDING.md](BUILDING.md#targets). The exit code is 0 on success and non-zero if compilation
+By default `pclc` compiles for the machine it runs on. `--windows` and `--arm64-linux` build a
+program for another system, which needs a cross-compiler; see
+[BUILDING.md](BUILDING.md#targets). `--mac` and `--mac-intel` only write macOS assembly (use
+`-f` to print it) unless you run `pclc` on a Mac; there is no way yet to build a Mac program
+from another system. The exit code is 0 on success and non-zero if compilation
 fails. More example programs are in [test/](test/).
 
 ## Limitations

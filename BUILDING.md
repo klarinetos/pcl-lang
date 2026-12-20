@@ -79,6 +79,13 @@ The first run downloads the course tests from
 On ARM64 Linux and on either kind of Mac, `make` and a plain `./pclc program.pcl` compile for
 that machine.
 
+Building a program for another system (cross-compiling) works for Windows and ARM64 Linux,
+because MinGW and `aarch64-linux-gnu-gcc` are available on Linux. It does not work for macOS:
+`--mac` (Apple Silicon) and `--mac-intel` still write correct macOS assembly on any system, and
+`-f` prints it, but turning it into an executable needs Apple's linker and libraries, so that
+last step only works on a Mac. We keep the flags because they were how the Mac backends were
+written and checked before CI could run on Macs.
+
 ## Project structure
 
 ```
