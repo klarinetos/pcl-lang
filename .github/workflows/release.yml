@@ -46,6 +46,14 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ocaml
 
+      # Before OCaml, whose setup changes the environment MSYS2 starts in.
+      - name: Install the MinGW toolchain to bundle
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+
       - name: Install OCaml (Windows)
         if: runner.os == 'Windows'
         uses: ocaml/setup-ocaml@v3
@@ -82,13 +90,6 @@ jobs:
           mkdir -p "$dir/examples"
           cp pclc* libpclrt*.a README.md requirements.md LICENSE "$dir"
           cp test/*.pcl "$dir/examples"
-
-      - name: Install the MinGW toolchain to bundle
-        if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          install: mingw-w64-ucrt-x86_64-gcc
 
       - name: Bundle it, with licenses and sources
         if: runner.os == 'Windows'
