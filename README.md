@@ -99,7 +99,8 @@ pclc hello.pcl
 ```
 
 Compiling `hello.pcl` produces:
-- `hello.imm` - intermediate code (quadruples), next to the source
+- `hello.imm` - intermediate code (quadruples, numbered, in the course book's notation), next to
+  the source
 - `hello.asm` - assembly for your system, next to the source
 - `a.out` (`a.exe` on Windows) - the executable, in the current directory
 
@@ -108,7 +109,7 @@ Options:
 ```bash
 pclc -o name hello.pcl    # name the executable
 pclc -O hello.pcl         # optimize, through LLVM (needs opt and llc on the PATH)
-pclc -i < hello.pcl       # print intermediate code to stdout
+pclc -i < hello.pcl       # print intermediate code (quadruples, in the course book's notation)
 pclc -f < hello.pcl       # print assembly to stdout (optimized with -O)
 pclc --emit-llvm < hello.pcl   # print the program as LLVM IR (optimized with -O)
 ```

@@ -435,10 +435,58 @@ label:<TAB>instr<TAB>arg1, arg2
 <TAB>instr<TAB>arg1, arg2
 ```
 
-> **Caveat:** the PDF states both formats should follow "what's proposed in the book and in
-> the lectures" — the templates above are its own gloss on that, not necessarily the full
-> picture. If course textbook/lecture material is available and says something more
-> specific, that takes precedence over this section.
+The PDF states that both formats should follow "what's proposed in the book and in the
+lectures". For the quadruples, that is the notation below. The book is N. S. Papaspyrou and
+E. S. Skordalakis, *Μεταγλωττιστές* (Symmetria, 2002), listed first in the course
+bibliography. The notation was checked in December 2026 against the slides of Papaspyrou and
+Sagonas:
+- the "Γλώσσα τετράδων" chapter of the full lecture deck:
+  https://courses.softlab.ntua.gr/compilers/2012a/slides.pdf
+- the quadruples lab: https://courses.softlab.ntua.gr/compilers/2016a/Labs/quads.pdf
+
+The 2026 intermediate-code lecture (`2020a/Slides/slides-IR-local-opts.pdf`) only uses
+generic `x := y op z` three-address code and fixes no format.
+
+### Quadruple notation (the book's)
+
+`n: op, x, y, z`, where `n` is the quadruple's number. Empty operands are written `-` (the
+slides print a dash).
+
+**Operands:**
+- constants (integer, real, boolean, char, string, `nil`)
+- names (variable, parameter, subprogram)
+- temporaries `$1, $2, ...`
+- the function result `$$`
+- `[x]`, the object whose address is in `x`, and `{x}`, the address of `x`
+- labels (a user label, or a quadruple number)
+- passing modes `V` (by value), `R` (by reference) and `RET` (where a function's result goes)
+
+| Quadruple | Meaning |
+|---|---|
+| `unit, p, -, -` / `endu, p, -, -` | start / end of structural unit `p` |
+| `op, x, y, z` with op in `+ - * / %` | `z := x op y` |
+| `:=, x, -, z` | `z := x` |
+| `array, x, y, z` | `z :=` the address of `x[y]` |
+| `op, x, y, z` with op in `= <> < > <= >=` | if `x op y`, jump to quadruple `z` |
+| `ifb, x, -, z` | if boolean `x` is true, jump to quadruple `z` |
+| `jump, -, -, z` | jump to quadruple `z` |
+| `label, -, -, l` / `jumpl, -, -, l` | define user label `l` / jump to it |
+| `par, x, m, -` | pass actual parameter `x` with mode `m` (`V`, `R`, or `RET` for a function's result) |
+| `call, -, -, p` | call unit `p` |
+| `ret, -, -, -` | return from the current unit |
+
+Things the slides show by example:
+- **Jumps target quadruple numbers**, filled in by backpatching.
+- **A function call** is its `par`s, then `par, $n, RET, -`, then `call, -, -, f`.
+- **The slides' PCL `quicksort` example** prints `div` as `/` and uses `[$1]` for an array
+  element.
+- **Each unit's quadruples are contiguous.** A unit's `unit` quadruple is generated after its
+  local declarations, so nested units come before the unit that declares them.
+
+The definition slide writes a user label as `label, l, -, -`, while the final-code slides
+write `label, -, -, z`. `pclc` follows the latter, which matches `jumpl, -, -, l`. The book
+defines no quadruples for PCL's `new` and `dispose`, or for unary minus. `pclc` prints the
+latter as `-, 0, x, z`.
 
 ## 10. Example Programs
 
@@ -452,3 +500,32 @@ Canonical examples from the spec, mirrored in `test/`:
 | `test/reverse.pcl` | Arrays, string manipulation, string-literal l-values |
 | `test/bsort.pcl` | Array parameters, nested procedures, by-reference params |
 | `test/mean.pcl` | `real` arithmetic, type coercion (`integer` → `real`) |
+
+## 11. Team, Submission and Testing
+
+From the PDF's opening section and its §4 ("Οδηγίες για την παράδοση"). These were missing
+from this file until December 2026.
+
+- **Team:** at most two students.
+- **Deadlines:** to be announced later, by agreement with the instructor.
+- **Submission:** the PDF calls a *private* GitHub repository, with the instructor invited
+  as a collaborator, "the easiest way" of recent years. Its `README.md` must give
+  detailed installation and usage instructions for the compiler, preferably for a
+  Debian-based Linux. The repository is then used to discuss issues and fixes in the
+  compiler.
+- **The final compiler must be able to output intermediate and final code on request**
+  (the `-i` / `-f` flags and the `.imm` / `.asm` files of §9).
+- **Grading bonus wording:** the total is 6 units if LLVM is used. Using an intermediate
+  language of your own, *and* generating and optimizing code from it, earns one extra
+  bonus unit (the PDF notes the course total is then 11 or 12).
+
+**The course's own test harness** is in the course repository (github.com/kostis/ntua_compilers,
+cloned by `make test` into `test/ntua/`). It has two scripts:
+
+- `tests/test-correct.py pcl <compiler> <dir>` runs `<compiler> <file>` with no flags, then
+  `./a.out` in the current directory, with `<name>.input` (if any) as stdin. It requires
+  exit status 0 from both, and stdout exactly equal to `<name>.result`.
+- `tests/test-erroneous.py pcl <compiler> <dir>` requires a non-zero exit status for every
+  program.
+
+Expect graders to run these on `pcl/programs` and `pcl/programs-erroneous`.

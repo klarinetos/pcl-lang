@@ -233,6 +233,10 @@ let quad fr units (pushed : typ list ref) (q : quad) =
         | _ -> "ge"
       in
       ins ("b." ^ cond) (jump_target fr (res ()))
+  | "ifb" ->
+      load fr (a1 ()) "x0";
+      ins "cmp" "x0, #0";
+      ins "b.ne" (jump_target fr (res ()))
   | "jump" -> ins "b" (jump_target fr (res ()))
   | "label" -> label (jump_target fr (res ()))
   | "addr" -> addr_of fr (a1 ()) "x0"; store fr (res ())

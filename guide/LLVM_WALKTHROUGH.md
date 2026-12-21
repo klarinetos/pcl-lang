@@ -22,8 +22,8 @@ source -> parse -> semantic -> TAC                                           ├
 ## Files
 
 - **`src/llvmgen.ml`** (new): TAC to LLVM IR text. `Llvmgen.generate quads units` returns
-  the whole module as a string. It reuses three things from `codegen.ml`: `split` (cuts the
-  flat quadruple list into one list per unit), `param_index` and `is_literal`.
+  the whole module as a string. It reuses `Tac.split` (cuts the flat quadruple list into one
+  list per unit) and two helpers from `codegen.ml`, `param_index` and `is_literal`.
 - **`src/main.ml`**: `-O` sets `o.optimize`. `final_code` takes the LLVM path when it is set.
   `llvm_pipeline ~asm` writes the IR to a temporary `.ll` file and runs
   `opt -O2 -mtriple=<triple> -S`. With `~asm:true` it then runs
@@ -144,6 +144,7 @@ quadruples have labels and jumps instead, so:
 | `uminus` | `fneg` or `sub i64 0, x` |
 | `= <> < <= > >=` | `icmp eq/ne/slt/sle/sgt/sge` or `fcmp oeq/une/olt/ole/ogt/oge`, then a conditional `br` |
 | `jump`, `label` | `br`, a new block |
+| `ifb, x, -, z` | `icmp ne i8 x, 0`, then a conditional `br` |
 | `addr, x, -, t` | store `x`'s address into `t` |
 | `array, a, i, t` | `getelementptr <elem>, ptr <base>, i64 i`. The base is `a`'s address, or the pointer `a` holds if it has type `^array` |
 | `=*, p, -, t` | `load` through `p` (arrays: `memcpy` into `t`'s slot) |
@@ -236,8 +237,9 @@ llvm-as prog.ll -o /dev/null                   # is it valid IR? (names the bad 
 ./pclc -O -f < prog.pcl                        # the assembly llc makes
 ```
 
-If `-O` output differs from -O0, compare `--emit-llvm` (unoptimized) against `pclc -i`
-quadruple by quadruple. The lowering is one quadruple at a time, so a wrong one is usually
+If `-O` output differs from -O0, compare `--emit-llvm` (unoptimized) against
+`pclc --raw-quads` (the internal quadruples the lowering reads; `-i` shows the book's
+notation instead) quadruple by quadruple. The lowering is one quadruple at a time, so a wrong one is usually
 visible locally.
 
 ## Replacing LLVM later (the +0.5 bonus)

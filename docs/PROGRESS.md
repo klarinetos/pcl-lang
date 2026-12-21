@@ -11,6 +11,18 @@ TODOs.
 
 Newest first. Each entry names the walkthrough in `guide/` with the details.
 
+- **2026-12-21: quadruples in the course book's notation, and no parser conflicts.** `-i` and
+  `.imm` now print the book's quadruples (SPEC.md §9, checked against the course's slides):
+  `unit`/`endu`, numbered jump targets, `$n`, `$$`, `[x]`/`{x}`, `par x, V|R|RET`,
+  `call, -, -, f`, `ret`, `ifb`, `jumpl`. The backends still read the internal quadruples,
+  which `--raw-quads` prints. The internal IR gained `ifb` (all three backends) and lost a
+  redundant jump in boolean values. `parser.mly` resolves its last shift/reduce conflict
+  with a precedence declaration, so `ocamlyacc` reports 0 conflicts. Changed: `src/tac.ml`
+  (`book_format`, `split` moved here from codegen.ml, `ifb`, `unit_info.name`),
+  `src/codegen.ml`, `src/codegen_arm64.ml`, `src/llvmgen.ml` (`ifb`), `src/main.ml`
+  (`--raw-quads`), `src/parser.mly`, SPEC.md §9, IMPLEMENTATION.md, README.md, this file.
+  Walkthrough: `guide/QUADS_WALKTHROUGH.md`.
+
 - **2026-12-21: Phase 5, first version, optimization through LLVM.** `pclc -O` now lowers the
   TAC to LLVM IR (new `src/llvmgen.ml`), runs `opt -O2` and `llc`, and links as before.
   Without `-O`, nothing changed. The decision and its grading consequence are in
@@ -106,6 +118,10 @@ Parse token stream into an Abstract Syntax Tree (AST) according to PCL grammar.
 - Operator precedence/associativity: [SPEC.md §2.3](SPEC.md#23-operator-precedence-and-associativity)
 - If/then/else has shift/reduce ambiguity (prefer longest match) — resolved via
   `%nonassoc THEN` / `%nonassoc ELSE` precedence, not left as an unresolved conflict
+- `( lvalue )` against `( expr )` was a second shift/reduce conflict, which ocamlyacc
+  reported but resolved correctly (shift) by default. Since December 2026 it is resolved
+  explicitly (`%prec LVALUE_AS_EXPR` on `expr: lvalue`, below `RPAREN`), and `ocamlyacc`
+  reports 0 conflicts. The parser tables are unchanged.
 - `and`/`or` bind *tighter* than relational operators in PCL (a real Pascal quirk, unlike
   C) — combining a comparison with `and`/`or` requires explicit parens around the
   comparison, e.g. `(a < b) and (c < d)`, which is exactly how the course's own test files
@@ -212,13 +228,12 @@ was hand-traced instruction-by-instruction against its source (not just "it prod
 see `guide/TAC_WALKTHROUGH.md` for the full trace of each file plus synthetic tests for
 `new`/`dispose`/`@`/`^` and `label`/`goto` (none of the 6 canonical files use pointers at all).
 
-SPEC.md §9 only fixes the outer printf-quadruple format, explicitly deferring the actual
-opcode set to "the book and the lectures," which this repo doesn't have access to - the
-opcode mnemonics used here (`addr`, `array`, `=*`, `*=`, `par`, `begin_block`/`end_block`,
-etc.) are this project's own choice, modeled on the classic Aho/Sethi/Ullman quadruple scheme,
-**not confirmed against the actual course slides**. Flagging this the same way the `-f`/`.asm`
-CLI caveat and the `mean.pcl` PDF discrepancy were already flagged, rather than claiming false
-confidence - see `guide/TAC_WALKTHROUGH.md`'s opcode table and its top section for detail.
+The internal opcodes (`addr`, `array`, `=*`, `*=`, `par`, `begin_block`/`end_block`, etc.)
+are this project's own, modeled on the classic Aho/Sethi/Ullman quadruple scheme. Since
+December 2026, `-i` and `.imm` print the program in the course book's notation instead
+(SPEC.md §9, which has the notation and the slides it was checked against).
+`Tac.book_format` does the translation; `pclc --raw-quads` still prints the internal form.
+See `guide/QUADS_WALKTHROUGH.md`.
 
 One design question resolved while implementing, not asked of the user because it turned out
 to have a clean answer rather than an open one: whether codegen would need its own type-
@@ -369,6 +384,12 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## Known Issues
 
+- **The GitHub repository is public** (checked 2026-12-21: it can be cloned without
+  credentials). SPEC.md §11 describes submission through a *private* repository with the
+  instructor as a collaborator. A public, complete solution can be copied by other students,
+  so check the course's rules before the deadline; making it private would also affect the
+  public releases and the Homebrew tap.
+
 From an audit in December 2026 (`guide/FIXES_WALKTHROUGH.md` covers what it fixed). Still
 open:
 
@@ -376,15 +397,17 @@ open:
   division by zero dies with SIGFPE on x86-64 (the ARM backend traps on it explicitly).
   `new [n]` with `n <= 0` is not caught. SPEC.md §5.1, §5.2 and §6 forbid all of these but do
   not say how to report them.
-- **IR opcodes unconfirmed.** The quadruple opcodes (`begin_block`, `par x, CV|REF`, `label`
-  quadruples as jump targets) are our own (see Phase 4). SPEC.md §9 defers to the book and
-  lectures, which may use a different set (possibly `unit`/`endu`, `par x, V|R|RET`, and
-  backpatched quadruple numbers as jump targets). Check against the slides.
+- **Quadruple details the book does not settle.** The book has no quadruple for `new`,
+  `dispose` or unary minus. `pclc` prints `new, size, -, t`, `newarr, size, n, t`,
+  `dispose, p, -, -` / `disposearr, p, -, -` and `-, 0, x, t`. Two choices differ from the
+  slides' `quicksort` example while still being valid notation:
+  - An array element is first copied into a temporary (`:=, [$1], -, $2`) rather than used
+    as `[$1]` directly, which keeps operands evaluated left to right.
+  - `temp := a[i]` takes one more quadruple than the book's.
+
+  Booleans and `nil` print as `1`/`0` and `0`.
 - **Integer constants are limited to 2^62 - 1** (OCaml's `max_int`, which `Ast.EInt` holds),
   although integers are 64 bits at run time. Larger constants are a lexical error.
-- **One parser shift/reduce conflict**, state 94 of `parser.output`: `( lvalue )` against
-  `( expr )`. ocamlyacc's default (shift) gives the right result, since `(x) := 3` compiles,
-  but the conflict is neither silenced with a precedence declaration nor otherwise documented.
 - **Error messages are coarse.** Syntax errors give only a line number, and semantic errors
   the line of the enclosing statement.
 - The ARM backend's December 2026 change (`=*` of an array) was checked only as far as
@@ -416,6 +439,10 @@ repository's programs (35 valid, 35 that must be rejected; downloaded into the g
 rejection must exit with status 1; a crash (OCaml's exit status 2) counts as a failure. When
 LLVM's `opt` and `llc` are on the PATH, every runnable program also runs with `-O`.
 Result: 127 pass (83 without `-O`, 44 with), 0 fail, 0 known differences.
+
+The course's own scripts (SPEC.md §11), run as a grader would on 2026-12-21:
+`test-correct.py` 35/35, `test-erroneous.py` 35/35, and `test-correct.py` through a wrapper
+adding `-O` 35/35.
 
 | Example | Status | Notes |
 |---------|--------|-------|
@@ -449,4 +476,4 @@ licenses and sources) and a build attestation. Homebrew: `klarinetos/homebrew-ta
    under `-O` before the native backend instead of handing the TAC to LLVM (see
    `guide/LLVM_WALKTHROUGH.md`, "Replacing LLVM later").
 2. Runtime checks: array bounds, `nil` dereference, division by zero, `new [n]` with `n <= 0`.
-3. Check the IR opcode set against the course's lecture slides (Known Issues).
+3. Decide about the public repository before the deadline (Known Issues).

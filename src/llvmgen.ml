@@ -276,6 +276,12 @@ let quad f units (q : quad) =
       let next = new_block_name f "next" in
       terminate f "br i1 %s, label %%%s, label %%%s" c (quote (block_name (res ()))) (quote next);
       start_block f next
+  | "ifb" ->
+      (* jump to res if the boolean is true, else on *)
+      let c = def f "icmp ne i8 %s, 0" (value f TBoolean (a1 ())) in
+      let next = new_block_name f "next" in
+      terminate f "br i1 %s, label %%%s, label %%%s" c (quote (block_name (res ()))) (quote next);
+      start_block f next
   | "jump" -> terminate f "br label %%%s" (quote (block_name (res ())))
   | "label" -> start_block f (block_name (res ()))
   | "addr" -> store (TPointer TInteger) (addr_of f (a1 ())) (addr_of f (res ()))
@@ -374,7 +380,7 @@ let generate (quads : quad list) (infos : unit_info list) : string =
         List.iter (fun (n, t) -> Printf.bprintf out "%s = internal global %s zeroinitializer\n" (global_name n) (lltype t)) u.locals)
     infos;
   Buffer.add_char out '\n';
-  List.iter (fun (id, body) -> gen_unit units (Hashtbl.find units id) body) (Codegen.split quads);
+  List.iter (fun (id, body) -> gen_unit units (Hashtbl.find units id) body) (split quads);
   List.iteri
     (fun k s ->
       Printf.bprintf out "@%s = private global [%d x i8] c\"%s\\00\"\n" (quote (Printf.sprintf "s.%d" k))

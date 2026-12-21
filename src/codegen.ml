@@ -286,6 +286,10 @@ let quad fr units (pushed : typ list ref) (q : quad) =
         | _ -> if real then "jae" else "jge"
       in
       ins j (jump_label fr (res ()))
+  | "ifb" ->
+      load fr (a1 ()) "rax";
+      ins "test" "rax, rax";
+      ins "jne" (jump_label fr (res ()))
   | "jump" -> ins "jmp" (jump_label fr (res ()))
   | "label" -> label (jump_label fr (res ()))
   | "addr" -> addr_of fr (a1 ()) "rax"; store fr (res ())
@@ -429,22 +433,6 @@ let gen_unit units index (u : unit_info) (quads : quad list) =
   end;
   ins0 "leave";
   ins0 "ret"
-
-(* The flat quadruple list nests inner units inside outer ones; give each
-   its own list. *)
-let split (quads : quad list) : (string * quad list) list =
-  let rec go stack finished = function
-    | [] -> finished
-    | q :: rest -> (
-        match q.op, stack with
-        | "begin_block", _ -> go ((Option.get q.res, ref []) :: stack) finished rest
-        | "end_block", (id, body) :: outer -> go outer ((id, List.rev !body) :: finished) rest
-        | _, (_, body) :: _ ->
-            body := q :: !body;
-            go stack finished rest
-        | _ -> failwith "internal error: quadruple outside any unit")
-  in
-  go [] [] quads
 
 let generate (quads : quad list) (infos : unit_info list) : string =
   Buffer.clear out;

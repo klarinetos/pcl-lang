@@ -39,6 +39,14 @@
 %nonassoc NOT UMINUS UPLUS
 %nonassoc CARET
 %nonassoc AT
+/* "( lvalue )" against "( expr )": after "( x", with ")" next, the parser
+   can either shift (x stays an l-value, so "(x) := 1" works) or reduce
+   x to an expr first. Shift is right; giving "expr: lvalue" a lower
+   precedence than RPAREN says so, instead of leaving ocamlyacc to report
+   a shift/reduce conflict and pick shift by default. Only that state is
+   affected: these two declarations take part in no other conflict. */
+%nonassoc LVALUE_AS_EXPR
+%nonassoc RPAREN
 
 %start program
 %type <Ast.program> program
@@ -159,7 +167,7 @@ lvalue:
 ;
 
 expr:
-  lvalue                    { $1 }
+  lvalue %prec LVALUE_AS_EXPR  { $1 }
   | ICONST                  { EInt $1 }
   | TRUE                    { EBool true }
   | FALSE                   { EBool false }

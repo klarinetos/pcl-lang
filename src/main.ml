@@ -25,6 +25,7 @@ let target = ref host
 let usage =
   "usage: pclc [target] [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [target] [-O] -f < file.pcl\n\
    \       pclc [target] [-O] --emit-llvm < file.pcl   (LLVM IR to stdout; optimized with -O)\n\
+   \       pclc --raw-quads < file.pcl   (the internal quadruples the backends read)\n\
    target: --windows, --mac, --mac-intel or --arm64-linux (default: the machine pclc was built on)"
 
 let die fmt = Printf.ksprintf (fun s -> prerr_endline ("pclc: " ^ s); exit 1) fmt
@@ -34,18 +35,20 @@ type options = {
   mutable final : bool;
   mutable optimize : bool;
   mutable emit_llvm : bool;
+  mutable raw_quads : bool;
   mutable output : string;
   mutable file : string option;
 }
 
 let parse_args () =
-  let o = { intermediate = false; final = false; optimize = false; emit_llvm = false; output = ""; file = None } in
+  let o = { intermediate = false; final = false; optimize = false; emit_llvm = false; raw_quads = false; output = ""; file = None } in
   let rec go = function
     | [] -> o
     | "-i" :: rest -> o.intermediate <- true; go rest
     | "-f" :: rest -> o.final <- true; go rest
     | "-O" :: rest -> o.optimize <- true; go rest
     | "--emit-llvm" :: rest -> o.emit_llvm <- true; go rest
+    | "--raw-quads" :: rest -> o.raw_quads <- true; go rest
     | "--windows" :: rest -> target := Windows; go rest
     | "--mac" :: rest -> target := Arm_mac; go rest
     | "--mac-intel" :: rest -> target := Intel_mac; go rest
@@ -158,19 +161,22 @@ let () =
     let ir = Llvmgen.generate quads units in
     print_string (if o.optimize then llvm_pipeline ~asm:false ir else ir)
   end
-  else if o.intermediate then Tac.print_quads (fst (front_end "stdin" stdin))
+  else if o.raw_quads then Tac.print_raw_quads (fst (front_end "stdin" stdin))
+  else if o.intermediate then
+    let quads, units = front_end "stdin" stdin in
+    Tac.print_quads quads units
   else if o.final then print_string (final_code o.optimize "stdin" (front_end "stdin" stdin))
   else
     match o.file with
     | None -> die "%s" usage
     | Some file ->
         let ic = try open_in file with Sys_error msg -> die "%s" msg in
-        let ((quads, _) as ir) = front_end file ic in
+        let ((quads, units) as ir) = front_end file ic in
         close_in ic;
         let asm = final_code o.optimize file ir in
         let base = Filename.remove_extension file in
         let imm = open_out (base ^ ".imm") in
-        Tac.write_quads imm quads;
+        Tac.write_quads imm quads units;
         close_out imm;
         write (base ^ ".asm") asm;
         (* gcc picks the input language by suffix, and does not know .asm *)
