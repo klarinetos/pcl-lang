@@ -122,8 +122,9 @@ fails. More example programs are in [test/](test/).
 
 - No optimizations.
 - No runtime checks: an out-of-range array index or a `nil` dereference is not detected.
-- Copying an array that is an element of another array (`m[1] := m[2]`) is not supported.
-- `writeReal` prints in C's `%g` format.
+- Integer constants above 2^62 - 1 are rejected (the compiler's own integer limit), though
+  integers are 64 bits at run time.
+- `writeReal` prints in C's `%g` format, plus `.0` on a whole number (`2.0`, not `2`).
 
 ## Developing
 

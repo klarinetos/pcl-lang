@@ -221,7 +221,10 @@ by-reference parameter's physical
 representation (referenced as a bare name within its own unit; the indirection only matters at
 the call site), and whole-array-to-array assignment (legal per `Semantic.assignment_compatible`
 but has no TAC lowering - raises `Not_supported` rather than silently emitting something
-wrong).
+wrong). All three have since been handled: the first two in Phase 6, and whole-array
+copies in December 2026 (`=*` of an array type copies into the temporary; assigning an
+array of *unknown* size is now a semantic error, per SPEC.md §7). See
+`guide/FIXES_WALKTHROUGH.md`.
 
 **Description:**
 Generate Three-Address Code (TAC) from the validated AST.
@@ -260,9 +263,11 @@ Generate Three-Address Code (TAC) from the validated AST.
 
 ---
 
-## Phase 5: Code Optimization (0.5 units - Bonus)
+## Phase 5: Code Optimization (0.5 units, plus a 0.5 bonus without LLVM)
 
-**Status:** Not started
+**Status:** Not started. Not optional: per SPEC.md's grading table, optimization is 0.5 of the
+base 6.0 units, and a further +0.5 bonus because we use our own IR rather than LLVM's. It is
+the largest unclaimed part of the grade. `-O` is accepted and ignored.
 
 **Description:**
 Optimize intermediate code for better performance.
@@ -274,15 +279,16 @@ Optimize intermediate code for better performance.
 - [ ] Peephole optimization (small sequence improvements)
 - [ ] Loop optimizations (invariant hoisting, strength reduction)
 
-**Impact:** +0.5 bonus units
+**Impact:** 0.5 base units + 0.5 bonus units
 
 ---
 
-## Phase 6: Final Code Generation (0.5 units - Bonus)
+## Phase 6: Final Code Generation (+0.5 bonus units)
 
-**Status:** Done at -O0 on the `codegen-o0` branch: `src/codegen.ml` (direct x86-64, no
-register allocation), `runtime/pclrt.c`. 34 of 35 course-repository programs match (the other
-differs in real formatting only). See `guide/CODEGEN_WALKTHROUGH.md`.
+**Status:** Done at -O0 and merged into `main`: `src/codegen.ml` (direct x86-64, no register
+allocation), `src/codegen_arm64.ml`, `runtime/pclrt.c`. All 35 course-repository programs
+match, since `writeReal` was changed to print whole numbers with `.0` (December 2026). See
+`guide/CODEGEN_WALKTHROUGH.md` and `guide/FIXES_WALKTHROUGH.md`.
 
 **Description:**
 Generate x86-64 assembly code from intermediate code (or LLVM IR).
@@ -333,7 +339,26 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## Known Issues
 
-- None open for the README (install and usage instructions updated to match the compiler).
+From an audit in December 2026 (`guide/FIXES_WALKTHROUGH.md` covers what it fixed). Still
+open:
+
+- **No runtime checks.** An out-of-range index or a `nil` dereference segfaults, and integer
+  division by zero dies with SIGFPE on x86-64 (the ARM backend traps on it explicitly).
+  `new [n]` with `n <= 0` is not caught. SPEC.md §5.1, §5.2 and §6 forbid all of these but do
+  not say how to report them.
+- **IR opcodes unconfirmed.** The quadruple opcodes (`begin_block`, `par x, CV|REF`, `label`
+  quadruples as jump targets) are our own (see Phase 4). SPEC.md §9 defers to the book and
+  lectures, which may use a different set (possibly `unit`/`endu`, `par x, V|R|RET`, and
+  backpatched quadruple numbers as jump targets). Check against the slides.
+- **Integer constants are limited to 2^62 - 1** (OCaml's `max_int`, which `Ast.EInt` holds),
+  although integers are 64 bits at run time. Larger constants are a lexical error.
+- **One parser shift/reduce conflict**, state 94 of `parser.output`: `( lvalue )` against
+  `( expr )`. ocamlyacc's default (shift) gives the right result, since `(x) := 3` compiles,
+  but the conflict is neither silenced with a precedence declaration nor otherwise documented.
+- **Error messages are coarse.** Syntax errors give only a line number, and semantic errors
+  the line of the enclosing statement.
+- The ARM backend's December 2026 change (`=*` of an array) was checked only as far as
+  generating assembly; the release workflow's native ARM runs of `make test` cover it.
 
 ## TODOs
 
@@ -345,9 +370,11 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 
 ## Testing Progress
 
-`make test` compiles and runs the 6 examples below, 2 edge-case programs in `test/extra/`, and
-the course repository's programs (35 valid, 35 that must be rejected; downloaded into the
-git-ignored `test/ntua/`). Result: 77 pass and 1 differs only in how reals are printed.
+`make test` compiles and runs the 6 examples below, 3 programs in `test/extra/`, and the course
+repository's programs (35 valid, 35 that must be rejected; downloaded into the git-ignored
+`test/ntua/`). It also checks that the 4 programs in `test/extra/erroneous/` are rejected. A
+rejection must exit with status 1; a crash (OCaml's exit status 2) counts as a failure.
+Result: 83 pass, 0 fail, 0 known differences.
 
 | Example | Status | Notes |
 |---------|--------|-------|
@@ -377,5 +404,6 @@ licenses and sources) and a build attestation. Homebrew: `klarinetos/homebrew-ta
 **Blockers:** None currently.
 
 **Next Steps:**
-1. Phase 5: optimizations under `-O`.
-2. Remaining gaps in `guide/CODEGEN_WALKTHROUGH.md` (runtime checks, some array copies).
+1. Phase 5: optimizations under `-O` (counts toward the base grade, see above).
+2. Runtime checks: array bounds, `nil` dereference, division by zero, `new [n]` with `n <= 0`.
+3. Check the IR opcode set against the course's lecture slides (Known Issues).

@@ -300,12 +300,18 @@ let quad fr units (pushed : typ list ref) (q : quad) =
       ins "imul" (Printf.sprintf "rcx, rcx, %d" (size_of elem));
       ins "add" "rax, rcx";
       store fr (res ())
-  | "=*" ->
-      let t = type_of fr (res ()) in
-      (match t with TArray _ -> raise (Not_supported "copying an array element that is an array") | _ -> ());
-      load fr (a1 ()) "rax";
-      if size_of t = 1 then ins "movzx" "rax, byte ptr [rax]" else ins "mov" "rax, qword ptr [rax]";
-      store fr (res ())
+  | "=*" -> (
+      match type_of fr (res ()) with
+      | TArray _ as t ->
+          (* A whole array read through an address (x := p^, m[0] := m[1]):
+             copy it into the temporary's own frame slot, which a following
+             := or *= then copies to its destination. *)
+          addr_of fr (res ()) "rdi";
+          copy_array (fun () -> load fr (a1 ()) "rsi") (size_of t)
+      | t ->
+          load fr (a1 ()) "rax";
+          if size_of t = 1 then ins "movzx" "rax, byte ptr [rax]" else ins "mov" "rax, qword ptr [rax]";
+          store fr (res ()))
   | "*=" -> (
       match type_of fr (a1 ()) with
       | TPointer TReal ->

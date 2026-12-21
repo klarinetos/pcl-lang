@@ -1,0 +1,43 @@
+program array_copies;
+(* Whole arrays read through a pointer or out of another array, which the
+   compiler once refused; real constants kept to full precision; the
+   largest integer constant; and how writeReal prints whole numbers. *)
+var p : ^array [3] of integer;
+    x : array [3] of integer;
+    m : array [2] of array [3] of integer;
+    pm : ^array [2] of array [3] of integer;
+    big : integer;
+
+procedure show (var a : array of integer; n : integer);
+  var i : integer;
+begin
+  i := 0;
+  while i < n do begin writeInteger(a[i]); writeChar(' '); i := i + 1 end;
+  writeChar('\n')
+end;
+
+(* a row of an array of unknown length, copied into a local *)
+function last (var r : array of array [3] of integer; k : integer) : integer;
+  var row : array [3] of integer;
+begin
+  row := r[k];
+  result := row[2]
+end;
+
+begin
+  new p; p^[0] := 7; p^[1] := 8; p^[2] := 9;
+  x := p^; show(x, 3);
+  m[1] := x; m[0] := m[1]; m[1][0] := 1; show(m[0], 3); show(m[1], 3);
+  new pm; pm^ := m; pm^[0] := pm^[1]; m := pm^; show(m[0], 3);
+  p^ := pm^[1]; show(p^, 3);
+  writeInteger(last(m, 1)); writeChar('\n');
+  "abc" := "xyz"; (* legal, if pointless: a string literal is an l-value *)
+  dispose p; dispose pm;
+
+  writeReal(3.14159265358979323 - 3.14159265358); writeChar('\n');
+  writeReal(2.0); writeChar(' '); writeReal(-3.0); writeChar(' ');
+  writeReal(0.5); writeChar(' '); writeReal(1.0e20); writeChar(' ');
+  writeReal(10 / 4); writeChar(' '); writeReal(8 / 4); writeChar('\n');
+  big := 4611686018427387903; writeInteger(big); writeChar(' ');
+  writeInteger(big - 4611686018427387900); writeChar('\n')
+end.

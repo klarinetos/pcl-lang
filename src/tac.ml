@@ -122,7 +122,18 @@ let user_label name = name
    own AST printer already uses, for one consistent textual style across
    the project's debug output. *)
 let render_int n = string_of_int n
-let render_real f = string_of_float f
+
+(* The shortest text that reads back as exactly [f] (string_of_float keeps
+   only 12 digits, so 3.14159265358979 would lose precision on the way to
+   the backend). It always has a '.' or an 'e': that is how type_of, here
+   and in the backends, tells a real literal from an integer one. *)
+let render_real f =
+  let s =
+    List.find
+      (fun s -> float_of_string s = f)
+      [ Printf.sprintf "%.15g" f; Printf.sprintf "%.16g" f; Printf.sprintf "%.17g" f ]
+  in
+  if String.contains s '.' || String.contains s 'e' then s else s ^ ".0"
 let render_char c = Printf.sprintf "%C" c
 let render_bool b = if b then "1" else "0"
 
@@ -416,7 +427,7 @@ let gen_assign st (l : expr) (e : expr) : unit =
   | EResult ->
       let v = gen_expr st e in
       emit st ":=" (Some v) None (Some "result")
-  | EIndex _ | EDeref _ ->
+  | EIndex _ | EDeref _ | EString _ ->
       (* Evaluate the VALUE before the address, matching the general rule
          that operands are evaluated left to right (SPEC.md §5.3) and the
          assignment's own source-before-target reading - the one place
@@ -424,12 +435,12 @@ let gen_assign st (l : expr) (e : expr) : unit =
          side effect, which none of our address-only forms (addr/array)
          ever do, so this is a convention rather than a behavior-changing
          choice, but a *consistent* one is still better than an
-         unspecified one. *)
+         unspecified one. A string literal is a writable array object of
+         its own (SPEC.md §5.1), so assigning to one goes the same way:
+         through its address. *)
       let v = gen_expr st e in
       let addr = gen_lvalue_addr st l in
       emit st "*=" (Some addr) (Some v) None
-  | EString _ ->
-      raise (Not_supported "cannot assign to a string-literal l-value (legal per the grammar, pointless in practice; not lowered here)")
   | _ -> failwith "internal error: assignment target is not an lvalue shape"
 
 let rec gen_stmt st ~(exit_lbl : string) (s : stmt) : unit =

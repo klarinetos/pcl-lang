@@ -74,13 +74,16 @@ run_one() {
   fi
 }
 
-# A program in programs-erroneous must be rejected.
+# A program in an "erroneous" folder must be rejected with an error message,
+# which is exit status 1. Any other non-zero status means pclc crashed (an
+# uncaught OCaml exception exits with 2), which is not a rejection.
 reject_one() {
-  if "$ROOT/pclc" -i < "$1" > /dev/null 2>&1; then
-    echo "FAIL $1 (was accepted)"
-  else
-    echo "PASS $1"
-  fi
+  "$ROOT/pclc" -i < "$1" > /dev/null 2>&1
+  case $? in
+    0) echo "FAIL $1 (was accepted)" ;;
+    1) echo "PASS $1" ;;
+    *) echo "FAIL $1 (pclc crashed instead of reporting an error)" ;;
+  esac
 }
 export -f resolve run_one reject_one
 
@@ -88,7 +91,7 @@ jobs=$(nproc 2>/dev/null || echo 4)
 {
   ls test/*.pcl test/extra/*.pcl "$COURSE"/pcl/programs/*.pcl 2>/dev/null |
     xargs -P "$jobs" -I{} bash -c 'run_one {}'
-  ls "$COURSE"/pcl/programs-erroneous/*.pcl 2>/dev/null |
+  ls test/extra/erroneous/*.pcl "$COURSE"/pcl/programs-erroneous/*.pcl 2>/dev/null |
     xargs -P "$jobs" -I{} bash -c 'reject_one {}'
 } > "$WORK/results"
 

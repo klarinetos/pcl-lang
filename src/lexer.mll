@@ -90,8 +90,17 @@ rule token = parse
       { match Hashtbl.find_opt keyword_table s with
         | Some tok -> tok
         | None -> ID s }
-  | rconst as s                               { RCONST (float_of_string s) }
-  | iconst as s                               { ICONST (int_of_string s) }
+  (* A constant too large for its type is an error here: float_of_string
+     would quietly give infinity, and int_of_string an exception. The integer
+     limit is OCaml's max_int (2^62 - 1), the largest the AST can hold. *)
+  | rconst as s
+      { let f = float_of_string s in
+        if Float.is_finite f then RCONST f
+        else error (Printf.sprintf "real constant %s is out of range" s) }
+  | iconst as s
+      { match int_of_string_opt s with
+        | Some n -> ICONST n
+        | None -> error (Printf.sprintf "integer constant %s is out of range" s) }
   | '\'' (common_char as c) '\''              { CCONST c }
   | '\'' (escape as e) '\''                   { CCONST (escape_char e.[1]) }
   | '\'' (common_char | escape)               { error "unterminated character constant" }

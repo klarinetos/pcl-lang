@@ -16,7 +16,15 @@ static void die(const char *msg) {
 void pcl_writeInteger(int64_t n) { printf("%" PRId64, n); }
 void pcl_writeBoolean(unsigned char b) { fputs(b ? "true" : "false", stdout); }
 void pcl_writeChar(unsigned char c) { putchar(c); }
-void pcl_writeReal(double r) { printf("%g", r); }
+/* C's %g, except that a whole number keeps a ".0" (2.0, not 2), so a real
+   never prints like an integer. SPEC.md fixes no format; the course's
+   tests expect both "2.72035" and "1.0", which this matches. */
+void pcl_writeReal(double r) {
+  char buf[64];
+  snprintf(buf, sizeof buf, "%g", r);
+  fputs(buf, stdout);
+  if (isfinite(r) && !strpbrk(buf, ".e")) fputs(".0", stdout);
+}
 void pcl_writeString(const char *s) { fputs(s, stdout); }
 
 static int next_char(void) {

@@ -50,9 +50,12 @@ let is_array_typ = function TArray _ -> true | _ -> false
    widens to real (not the reverse); ^array [n] of t widens to ^array of t
    (not the reverse). Also doubles as the "^t' compatible with ^t" check
    for by-reference arguments (§5.4) - callers just wrap both sides in
-   TPointer first. *)
+   TPointer first. Only a complete type is compatible with itself, so two
+   "array of t" values cannot be assigned (nobody knows how many elements
+   to copy), while two "^array of t" pointers can, and so can a "var array
+   of t" argument, which arrives here wrapped in TPointer. *)
 let assignment_compatible actual formal =
-  if actual = formal then true
+  if actual = formal then is_complete formal
   else
     match (actual, formal) with
     | TInteger, TReal -> true
@@ -435,6 +438,10 @@ let check_program (prog : Ast.program) : error list =
         let lt = type_of_expr line cur_ret l in
         let et = type_of_expr line cur_ret e in
         (match lt with
+        | Typ lt' when not (is_complete lt') ->
+            report line
+              (Printf.sprintf "cannot assign to '%s': an array of unknown size has no fixed length to copy"
+                 (string_of_typ lt'))
         | Typ lt' ->
             if not (assignment_compatible_sem et lt') then
               report line "right-hand side is not assignment-compatible with the left-hand side"

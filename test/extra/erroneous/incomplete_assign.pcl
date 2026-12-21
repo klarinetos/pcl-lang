@@ -1,0 +1,5 @@
+program incomplete_assign;
+(* Two arrays of unknown size: there is no fixed length to copy. *)
+procedure copy (var s, t : array of char);
+begin s := t end;
+begin end.

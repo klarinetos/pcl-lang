@@ -1,0 +1,4 @@
+program unsized_pointee_assign;
+(* p^ and q^ have type "array of integer", which is incomplete. *)
+var p, q : ^array of integer;
+begin new [3] p; new [3] q; p^ := q^ end.

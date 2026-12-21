@@ -247,12 +247,18 @@ let quad fr units (pushed : typ list ref) (q : quad) =
       mov_imm "x2" (Int64.of_int (size_of elem));
       ins "madd" "x0, x1, x2, x0";
       store fr (res ())
-  | "=*" ->
-      let t = type_of fr (res ()) in
-      (match t with TArray _ -> raise (Not_supported "copying an array element that is an array") | _ -> ());
-      load fr (a1 ()) "x0";
-      ins (if size_of t = 1 then "ldrb" else "ldr") (if size_of t = 1 then "w0, [x0]" else "x0, [x0]");
-      store fr (res ())
+  | "=*" -> (
+      match type_of fr (res ()) with
+      | TArray _ as t ->
+          (* A whole array read through an address: copy it into the
+             temporary's frame slot (see codegen.ml). *)
+          addr_of fr (res ()) "x0";
+          load fr (a1 ()) "x1";
+          copy (size_of t)
+      | t ->
+          load fr (a1 ()) "x0";
+          ins (if size_of t = 1 then "ldrb" else "ldr") (if size_of t = 1 then "w0, [x0]" else "x0, [x0]");
+          store fr (res ()))
   | "*=" -> (
       match type_of fr (a1 ()) with
       | TPointer TReal ->
