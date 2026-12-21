@@ -1,7 +1,8 @@
 # pcl-lang
 
 A compiler for the PCL programming language, written in OCaml. It generates assembly directly
-(no LLVM), for Linux, macOS and Windows, on x86-64 and ARM64.
+for Linux, macOS and Windows, on x86-64 and ARM64. With `-O` it optimizes through LLVM
+instead, which must then be installed.
 
 PCL is a statically-typed, procedural language with Pascal-like syntax: basic types (`integer`,
 `real`, `boolean`, `char`), arrays, pointers and dynamic memory, nested procedures and
@@ -106,9 +107,10 @@ Options:
 
 ```bash
 pclc -o name hello.pcl    # name the executable
-pclc -O hello.pcl         # accepted, but no optimizations are implemented yet
+pclc -O hello.pcl         # optimize, through LLVM (needs opt and llc on the PATH)
 pclc -i < hello.pcl       # print intermediate code to stdout
-pclc -f < hello.pcl       # print assembly to stdout
+pclc -f < hello.pcl       # print assembly to stdout (optimized with -O)
+pclc --emit-llvm < hello.pcl   # print the program as LLVM IR (optimized with -O)
 ```
 
 By default `pclc` compiles for the machine it runs on. `--windows` and `--arm64-linux` build a
@@ -120,7 +122,9 @@ fails. More example programs are in [test/](test/).
 
 ## Limitations
 
-- No optimizations.
+- Optimization (`-O`) needs LLVM 15 or later (tested with 18): `sudo apt install llvm` on
+  Ubuntu. Without `-O`, LLVM is not used. The intermediate code (`.imm`, `-i`) is the same
+  with or without `-O`; the optimizing happens in LLVM.
 - No runtime checks: an out-of-range array index or a `nil` dereference is not detected.
 - Integer constants above 2^62 - 1 are rejected (the compiler's own integer limit), though
   integers are 64 bits at run time.

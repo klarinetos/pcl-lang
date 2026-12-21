@@ -17,6 +17,18 @@ sudo apt install ocaml make gcc
 `ocaml` provides `ocamlopt`, `ocamllex` and `ocamlyacc` (tested with 4.14). No opam packages
 are needed.
 
+## Optimization (`-O`)
+
+`pclc -O` optimizes through LLVM, running its `opt` and `llc` from the PATH. LLVM 15 or later
+is needed (tested with 18.1). Without `-O`, nothing below is needed.
+
+```bash
+sudo apt install llvm       # Ubuntu; on a Mac: brew install llvm, then add its bin/ to PATH
+```
+
+`make test` also runs every program with `-O` when `opt` and `llc` are found, and skips those
+runs (with a note) when they are not.
+
 ## Per target
 
 | Target | Extra packages | Build | Compile a program |

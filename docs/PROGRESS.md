@@ -7,6 +7,22 @@ Track completion of each compiler phase and major milestones. Everything about t
 *status*: progress per phase, cross-cutting deliverables (CLI/build), known issues, and
 TODOs.
 
+## Recent changes (read this first if you are picking the project up)
+
+Newest first. Each entry names the walkthrough in `guide/` with the details.
+
+- **2026-12-21: Phase 5, first version, optimization through LLVM.** `pclc -O` now lowers the
+  TAC to LLVM IR (new `src/llvmgen.ml`), runs `opt -O2` and `llc`, and links as before.
+  Without `-O`, nothing changed. The decision and its grading consequence are in
+  IMPLEMENTATION.md. Also new: `--emit-llvm` prints the IR (optimized with `-O`). `make test`
+  now also runs every program at `-O`. Changed: `src/llvmgen.ml` (new), `src/main.ml`
+  (`-O`, `--emit-llvm`, `llvm_pipeline`), `Makefile`, `test/run_tests.sh`, README.md,
+  requirements.md, IMPLEMENTATION.md, this file. Walkthrough: `guide/LLVM_WALKTHROUGH.md`.
+- **2026-12-21: correctness fixes from an audit.** Whole-array copies through pointers and
+  array elements, rejection of assignments to arrays of unknown size, out-of-range constants,
+  full-precision real constants, and `writeReal` printing `2.0` rather than `2`. Walkthrough:
+  `guide/FIXES_WALKTHROUGH.md`.
+
 ## Phase 1: Lexical Analysis (0.5 units)
 
 **Status:** Done (`src/lexer.mll`, `src/parser.mly` token declarations, `src/main.ml` as a
@@ -265,21 +281,34 @@ Generate Three-Address Code (TAC) from the validated AST.
 
 ## Phase 5: Code Optimization (0.5 units, plus a 0.5 bonus without LLVM)
 
-**Status:** Not started. Not optional: per SPEC.md's grading table, optimization is 0.5 of the
-base 6.0 units, and a further +0.5 bonus because we use our own IR rather than LLVM's. It is
-the largest unclaimed part of the grade. `-O` is accepted and ignored.
+**Status:** First version done (December 2026), through LLVM: `pclc -O` lowers the TAC to LLVM
+IR (`src/llvmgen.ml`), `opt -O2` optimizes it and `llc` writes the assembly. Without `-O`, the
+native backends run exactly as before. See IMPLEMENTATION.md for the decision and
+`guide/LLVM_WALKTHROUGH.md` for how it works.
+
+Per SPEC.md's grading table, optimization is 0.5 of the base 6.0 units. There is a further
++0.5 bonus for an optimizer of our own rather than LLVM's. The LLVM version should earn the
+0.5 but not the bonus; replacing it with our own passes over the TAC would earn both.
+
+Verified (LLVM 18.1.3, x86-64 Linux): all 44 runnable test programs (6 local, 3 in
+`test/extra/`, 35 from the course) give the same output at `-O` as at -O0 (`make test`: 127
+pass). On a sieve benchmark, `-O` ran in 0.94 s against 2.24 s at -O0. `--emit-llvm -O` shows
+constant folding and inlining: `writeInteger(sq(2 + 3 * 4) + 1)` becomes
+`writeInteger(197)`. For `--windows`, `--mac`, `--mac-intel` and `--arm64-linux`, `-O` was
+checked only as far as producing assembly for every test program (no cross toolchains here).
 
 **Description:**
 Optimize intermediate code for better performance.
 
 **Deliverables (choose at least one):**
-- [ ] Constant folding (pre-compute constant expressions)
-- [ ] Dead code elimination (remove unused assignments)
-- [ ] Common subexpression elimination (avoid redundant computations)
-- [ ] Peephole optimization (small sequence improvements)
-- [ ] Loop optimizations (invariant hoisting, strength reduction)
+- [x] Via LLVM `opt -O2` (first version): constant folding, dead code elimination, common
+  subexpression elimination, inlining, mem2reg/SROA (variables into registers), loop
+  optimizations, and LLVM's register allocation
+- [ ] Our own passes over the TAC, for the bonus (none started). Candidates: constant folding,
+  copy propagation, dead code elimination, unreachable code after jumps, jump-to-jump
+  threading, peephole optimization
 
-**Impact:** 0.5 base units + 0.5 bonus units
+**Impact:** 0.5 base units (LLVM version) + 0.5 bonus units (own optimizer only)
 
 ---
 
@@ -326,7 +355,8 @@ and `-f`/default `.asm` output only work once Phase 6 exists.
 **Deliverables:**
 - [x] `pclc <file>` — default mode, writes `<basename>.imm` and `<basename>.asm` next to the source
 - [x] `-o file` — custom executable output path (default `./a.out`)
-- [x] `-O` — optimization flag (optional, accepted even before Phase 5 exists)
+- [x] `-O` — optimization flag: optimizes through LLVM (`opt -O2`, `llc`), see Phase 5
+- [x] `--emit-llvm` (our own addition) — stdin to stdout, the program as LLVM IR (optimized with `-O`)
 - [x] `-f` — read source from stdin, write final code to stdout
 - [x] `-i` — read source from stdin, write intermediate code to stdout
 - [x] `pclc` exit code: 0 on success, non-zero on any compile failure
@@ -359,6 +389,16 @@ open:
   the line of the enclosing statement.
 - The ARM backend's December 2026 change (`=*` of an array) was checked only as far as
   generating assembly; the release workflow's native ARM runs of `make test` cover it.
+- **`-O` and undefined behaviour.** Programs SPEC.md forbids (an index out of bounds, a `nil`
+  dereference, division by zero) are undefined behaviour to LLVM. At `-O` they may do
+  something different from what they do at -O0: no longer crash, crash elsewhere, or print
+  something else. Valid programs are unaffected. Runtime checks (above) would fix both.
+- **`-O` on CI.** The release workflow's machines may not have `opt` and `llc` on the PATH
+  (Homebrew's LLVM, for one, is not on the PATH by default). `make test` then skips the `-O`
+  runs with a note, so `-O` is tested only where LLVM is found. An LLVM older than 15 (no
+  opaque pointers) would make the `-O` runs fail.
+- **`-O` output naming.** The `.file` line in the `-O` assembly names a temporary file
+  (`pclcXXXX.ll`), not the source. Cosmetic.
 
 ## TODOs
 
@@ -373,8 +413,9 @@ open:
 `make test` compiles and runs the 6 examples below, 3 programs in `test/extra/`, and the course
 repository's programs (35 valid, 35 that must be rejected; downloaded into the git-ignored
 `test/ntua/`). It also checks that the 4 programs in `test/extra/erroneous/` are rejected. A
-rejection must exit with status 1; a crash (OCaml's exit status 2) counts as a failure.
-Result: 83 pass, 0 fail, 0 known differences.
+rejection must exit with status 1; a crash (OCaml's exit status 2) counts as a failure. When
+LLVM's `opt` and `llc` are on the PATH, every runnable program also runs with `-O`.
+Result: 127 pass (83 without `-O`, 44 with), 0 fail, 0 known differences.
 
 | Example | Status | Notes |
 |---------|--------|-------|
@@ -399,11 +440,13 @@ licenses and sources) and a build attestation. Homebrew: `klarinetos/homebrew-ta
 
 ## Overall Progress
 
-**Current Phase:** Phases 1-4 and 6 (-O0) done and merged into `main`.
+**Current Phase:** Phases 1-4 and 6 (-O0) done; Phase 5 done through LLVM (first version).
 
 **Blockers:** None currently.
 
 **Next Steps:**
-1. Phase 5: optimizations under `-O` (counts toward the base grade, see above).
+1. Phase 5, second version: our own optimizer over the TAC for the +0.5 bonus. It would run
+   under `-O` before the native backend instead of handing the TAC to LLVM (see
+   `guide/LLVM_WALKTHROUGH.md`, "Replacing LLVM later").
 2. Runtime checks: array bounds, `nil` dereference, division by zero, `new [n]` with `n <= 0`.
 3. Check the IR opcode set against the course's lecture slides (Known Issues).

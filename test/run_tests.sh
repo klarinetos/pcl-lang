@@ -1,6 +1,8 @@
 #!/bin/bash
 # "make test": compile every test program with pclc, run it, and compare its
 # output with the matching .result file (input comes from .input, if any).
+# Each program runs twice: as is, and with -O (through LLVM) when LLVM's opt
+# and llc are installed.
 #
 # The course's own test programs are downloaded once into test/ntua/, which
 # git ignores: they are not ours to commit. Delete that folder to re-download.
@@ -46,17 +48,20 @@ resolve() {
 }
 
 # Programs whose expected output differs only in how reals are printed,
-# which the language spec does not fix.
-KNOWN="FO_poly_ode"
+# which the language spec does not fix. (None since writeReal adds ".0" to
+# whole numbers.)
+KNOWN=""
 export KNOWN
 
+# run_one <program> [-O]: with -O, the program goes through LLVM (Phase 5).
 run_one() {
-  local src=$1 base=${1%.pcl} name dir
+  local src=$1 flags=$2 base=${1%.pcl} name dir tag
+  tag=${flags:+$flags }
   name=$(basename "$base")
   dir=$(mktemp -d "$WORK/XXXXXX")
   cp "$(resolve "$src")" "$dir/$name.pcl"
-  if ! timeout 60 "$ROOT/pclc" -o "$dir/a.exe" "$dir/$name.pcl" > "$dir/log" 2>&1; then
-    echo "FAIL $src (does not compile: $(head -1 "$dir/log" | sed 's|.*/||'))"
+  if ! timeout 60 "$ROOT/pclc" $flags -o "$dir/a.exe" "$dir/$name.pcl" > "$dir/log" 2>&1; then
+    echo "FAIL $tag$src (does not compile: $(head -1 "$dir/log" | sed 's|.*/||'))"
     return
   fi
   local input result
@@ -66,11 +71,11 @@ run_one() {
   timeout 120 "$dir/a.exe" < "$input" > "$dir/out" 2> "$dir/log"
   local status=$?
   if [ $status -eq 0 ] && cmp -s <(tr -d '\r' < "$dir/out") <(tr -d '\r' < "$result"); then
-    echo "PASS $src"
+    echo "PASS $tag$src"
   elif [ $status -eq 0 ] && [[ " $KNOWN " == *" $name "* ]]; then
-    echo "KNOWN $src (number formatting only)"
+    echo "KNOWN $tag$src (number formatting only)"
   else
-    echo "FAIL $src (exit status $status, or wrong output)"
+    echo "FAIL $tag$src (exit status $status, or wrong output)"
   fi
 }
 
@@ -87,10 +92,19 @@ reject_one() {
 }
 export -f resolve run_one reject_one
 
+# Every program also runs with -O, which needs LLVM's opt and llc. Where
+# they are missing, those runs are skipped rather than failed.
+llvm=0
+command -v opt > /dev/null && command -v llc > /dev/null && llvm=1
+
 jobs=$(nproc 2>/dev/null || echo 4)
 {
   ls test/*.pcl test/extra/*.pcl "$COURSE"/pcl/programs/*.pcl 2>/dev/null |
     xargs -P "$jobs" -I{} bash -c 'run_one {}'
+  if [ $llvm -eq 1 ]; then
+    ls test/*.pcl test/extra/*.pcl "$COURSE"/pcl/programs/*.pcl 2>/dev/null |
+      xargs -P "$jobs" -I{} bash -c 'run_one {} -O'
+  fi
   ls test/extra/erroneous/*.pcl "$COURSE"/pcl/programs-erroneous/*.pcl 2>/dev/null |
     xargs -P "$jobs" -I{} bash -c 'reject_one {}'
 } > "$WORK/results"
@@ -100,6 +114,9 @@ passed=$(grep -c '^PASS' "$WORK/results")
 failed=$(grep -c '^FAIL' "$WORK/results")
 known=$(grep -c '^KNOWN' "$WORK/results")
 echo "$passed passed, $failed failed, $known known differences"
+if [ $llvm -eq 0 ]; then
+  echo "LLVM (opt and llc) was not found, so the -O runs were skipped."
+fi
 if [ $download_failed -eq 1 ]; then
   echo "The course tests were NOT run: the download failed."
   exit 1

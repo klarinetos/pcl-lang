@@ -1,6 +1,8 @@
 (* pclc driver (docs/SPEC.md §9): parse, semantic-check, generate the
    intermediate code, then the x86-64 assembly, then link with the runtime
-   library. -O is accepted but does nothing yet. --windows produces a
+   library. -O (Phase 5) hands the intermediate code to LLVM instead: it is
+   lowered to LLVM IR (llvmgen.ml), optimized by "opt -O2" and turned into
+   assembly by "llc", which must be on the PATH. --windows produces a
    Windows program instead, using the mingw-w64 cross-compiler. --mac
    targets Apple Silicon (run pclc on the Mac itself); --arm64-linux
    cross-compiles for ARM Linux, mainly to test the ARM backend. *)
@@ -21,20 +23,29 @@ let host =
 let target = ref host
 
 let usage =
-  "usage: pclc [target] [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [target] -f < file.pcl\n\
+  "usage: pclc [target] [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [target] [-O] -f < file.pcl\n\
+   \       pclc [target] [-O] --emit-llvm < file.pcl   (LLVM IR to stdout; optimized with -O)\n\
    target: --windows, --mac, --mac-intel or --arm64-linux (default: the machine pclc was built on)"
 
 let die fmt = Printf.ksprintf (fun s -> prerr_endline ("pclc: " ^ s); exit 1) fmt
 
-type options = { mutable intermediate : bool; mutable final : bool; mutable output : string; mutable file : string option }
+type options = {
+  mutable intermediate : bool;
+  mutable final : bool;
+  mutable optimize : bool;
+  mutable emit_llvm : bool;
+  mutable output : string;
+  mutable file : string option;
+}
 
 let parse_args () =
-  let o = { intermediate = false; final = false; output = ""; file = None } in
+  let o = { intermediate = false; final = false; optimize = false; emit_llvm = false; output = ""; file = None } in
   let rec go = function
     | [] -> o
     | "-i" :: rest -> o.intermediate <- true; go rest
     | "-f" :: rest -> o.final <- true; go rest
-    | "-O" :: rest -> go rest
+    | "-O" :: rest -> o.optimize <- true; go rest
+    | "--emit-llvm" :: rest -> o.emit_llvm <- true; go rest
     | "--windows" :: rest -> target := Windows; go rest
     | "--mac" :: rest -> target := Arm_mac; go rest
     | "--mac-intel" :: rest -> target := Intel_mac; go rest
@@ -60,24 +71,64 @@ let front_end (label : string) (ic : in_channel) =
   | Parsing.Parse_error -> die "%s: line %d: syntax error" label (Lexer.current_line ())
   | Tac.Not_supported msg -> die "%s: %s" label msg
 
-let final_code label (quads, units) =
-  try
-    match !target with
-    | X86_linux | Windows | Intel_mac ->
-        Codegen.windows := !target = Windows;
-        Codegen.intel_mac := !target = Intel_mac;
-        Codegen.generate quads units
-    | Arm_mac | Arm_linux ->
-        Codegen_arm64.mac := !target = Arm_mac;
-        Codegen_arm64.generate quads units
-  with Tac.Not_supported msg -> die "%s: %s" label msg
-
 let write path text =
   try
     let oc = open_out path in
     output_string oc text;
     close_out oc
   with Sys_error msg -> die "%s" msg
+
+(* --- Phase 5: optimization by LLVM (-O) ------------------------------------ *)
+
+let llvm_triple () =
+  match !target with
+  | X86_linux -> "x86_64-pc-linux-gnu"
+  | Windows -> "x86_64-w64-windows-gnu"
+  | Intel_mac -> "x86_64-apple-macosx11.0.0"
+  | Arm_mac -> "arm64-apple-macosx11.0.0"
+  | Arm_linux -> "aarch64-unknown-linux-gnu"
+
+(* Run one LLVM tool; [prog] is "opt" or "llc", found on the PATH. *)
+let run_llvm_tool prog args =
+  if Sys.command (Filename.quote_command prog args) <> 0 then
+    die "%s failed (-O needs LLVM's opt and llc on the PATH)" prog
+
+(* The IR optimized by "opt -O2": as text if [asm] is false, else as the
+   assembly "llc" makes of it. The triple gives opt the target's data
+   layout and llc the target. Position-independent code, because gcc links
+   a position-independent executable by default on Linux. *)
+let llvm_pipeline ~asm (ir : string) : string =
+  let src = Filename.temp_file "pclc" ".ll" and opt = Filename.temp_file "pclc" ".opt.ll" in
+  let s = Filename.temp_file "pclc" ".s" in
+  Fun.protect
+    ~finally:(fun () -> List.iter (fun f -> try Sys.remove f with Sys_error _ -> ()) [ src; opt; s ])
+    (fun () ->
+      let triple = "-mtriple=" ^ llvm_triple () in
+      write src ir;
+      run_llvm_tool "opt" [ "-O2"; triple; "-S"; src; "-o"; opt ];
+      let result =
+        if asm then begin
+          let syntax = match !target with Arm_mac | Arm_linux -> [] | _ -> [ "--x86-asm-syntax=intel" ] in
+          run_llvm_tool "llc" ([ "-O2"; triple; "-relocation-model=pic" ] @ syntax @ [ opt; "-o"; s ]);
+          s
+        end
+        else opt
+      in
+      In_channel.with_open_bin result In_channel.input_all)
+
+let final_code optimize label (quads, units) =
+  try
+    if optimize then llvm_pipeline ~asm:true (Llvmgen.generate quads units)
+    else
+      match !target with
+      | X86_linux | Windows | Intel_mac ->
+          Codegen.windows := !target = Windows;
+          Codegen.intel_mac := !target = Intel_mac;
+          Codegen.generate quads units
+      | Arm_mac | Arm_linux ->
+          Codegen_arm64.mac := !target = Arm_mac;
+          Codegen_arm64.generate quads units
+  with Tac.Not_supported msg -> die "%s: %s" label msg
 
 (* libpclrt.a is built next to the pclc executable. The Windows release also
    ships an assembler and linker there, in mingw/. *)
@@ -102,8 +153,13 @@ let link asm output =
 
 let () =
   let o = parse_args () in
-  if o.intermediate then Tac.print_quads (fst (front_end "stdin" stdin))
-  else if o.final then print_string (final_code "stdin" (front_end "stdin" stdin))
+  if o.emit_llvm then begin
+    let quads, units = front_end "stdin" stdin in
+    let ir = Llvmgen.generate quads units in
+    print_string (if o.optimize then llvm_pipeline ~asm:false ir else ir)
+  end
+  else if o.intermediate then Tac.print_quads (fst (front_end "stdin" stdin))
+  else if o.final then print_string (final_code o.optimize "stdin" (front_end "stdin" stdin))
   else
     match o.file with
     | None -> die "%s" usage
@@ -111,7 +167,7 @@ let () =
         let ic = try open_in file with Sys_error msg -> die "%s" msg in
         let ((quads, _) as ir) = front_end file ic in
         close_in ic;
-        let asm = final_code file ir in
+        let asm = final_code o.optimize file ir in
         let base = Filename.remove_extension file in
         let imm = open_out (base ^ ".imm") in
         Tac.write_quads imm quads;
