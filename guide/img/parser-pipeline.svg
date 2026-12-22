@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 380" width="920" height="380" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>From tokens to a syntax tree</title>
+  <desc>The lexer's flat token stream for 2 + 3 * 4 goes through the ocamlyacc parser and comes out as an abstract syntax tree where the multiplication sits below the addition.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .h { font-size: 15px; font-weight: 600; fill: #1f2937; }
+    .t { font-size: 13px; fill: #374151; }
+    .m { font-family: Consolas, Menlo, monospace; font-size: 14px; fill: #111827; }
+    .tok { fill: #e8f0fe; stroke: #3b6fd4; stroke-width: 1.5; }
+    .box { fill: #fff7e6; stroke: #d98e04; stroke-width: 1.5; }
+    .node { fill: #e7f6ec; stroke: #2f9e5a; stroke-width: 1.5; }
+    .leaf { fill: #f3f4f6; stroke: #6b7280; stroke-width: 1.5; }
+    .edge { stroke: #6b7280; stroke-width: 1.8; fill: none; }
+    .arrow { stroke: #374151; stroke-width: 2; fill: none; marker-end: url(#a); }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="920" height="380"/>
+
+  <text class="h" x="30" y="34">1. Lexer output: a flat stream</text>
+  <g class="m" text-anchor="middle">
+    <rect class="tok" x="30"  y="50" width="72" height="36" rx="6"/><text x="66"  y="73">INT 2</text>
+    <rect class="tok" x="112" y="50" width="72" height="36" rx="6"/><text x="148" y="73">PLUS</text>
+    <rect class="tok" x="194" y="50" width="72" height="36" rx="6"/><text x="230" y="73">INT 3</text>
+    <rect class="tok" x="276" y="50" width="72" height="36" rx="6"/><text x="312" y="73">TIMES</text>
+    <rect class="tok" x="358" y="50" width="72" height="36" rx="6"/><text x="394" y="73">INT 4</text>
+  </g>
+
+  <path class="arrow" d="M230,92 L230,138"/>
+
+  <rect class="box" x="30" y="140" width="400" height="108" rx="10"/>
+  <text class="h" x="46" y="166">2. Parser (src/parser.mly)</text>
+  <text class="t" x="46" y="190">ocamlyacc, LALR(1): one token of lookahead</text>
+  <text class="t" x="46" y="212">%left PLUS ...  (lower)</text>
+  <text class="t" x="46" y="232">%left TIMES ... (higher)  so  * groups first</text>
+
+  <path class="arrow" d="M434,194 L520,194"/>
+
+  <text class="h" x="540" y="34">3. AST (Ast.expr)</text>
+  <g class="m" text-anchor="middle">
+    <rect class="node" x="650" y="56" width="150" height="38" rx="8"/><text x="725" y="80">EBinop Add</text>
+    <rect class="leaf" x="560" y="170" width="110" height="38" rx="8"/><text x="615" y="194">EInt 2</text>
+    <rect class="node" x="760" y="170" width="150" height="38" rx="8"/><text x="835" y="194">EBinop Mul</text>
+    <rect class="leaf" x="700" y="284" width="110" height="38" rx="8"/><text x="755" y="308">EInt 3</text>
+    <rect class="leaf" x="840" y="284" width="70" height="38" rx="8"/><text x="875" y="308">EInt 4</text>
+  </g>
+  <path class="edge" d="M700,94 L615,170"/>
+  <path class="edge" d="M750,94 L835,170"/>
+  <path class="edge" d="M810,208 L755,284"/>
+  <path class="edge" d="M860,208 L875,284"/>
+
+  <text class="t" x="30" y="296">Same tokens, different grouping: (2 + 3) * 4 only</text>
+  <text class="t" x="30" y="316">happens if the source has explicit parentheses.</text>
+  <text class="t" x="30" y="352">Without precedence rules the grammar alone allows both trees.</text>
+</svg>

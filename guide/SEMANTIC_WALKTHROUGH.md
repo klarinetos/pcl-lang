@@ -16,6 +16,8 @@ label gets defined exactly once. Per IMPLEMENTATION.md this is single-pass and, 
 PROGRESS.md, collects every error it finds rather than stopping at the first — so one bad file
 can report five real problems in one run instead of five separate runs.
 
+![Where semantic analysis sits: AST in, errors or a clean pass out](img/semantic-flow.svg)
+
 ## Files involved
 
 - **`src/symtab.ml`** — new. The symbol table: a mutable stack of hash tables, one per open
@@ -101,6 +103,8 @@ type frame = {
 
 type t = frame list ref
 ```
+
+![The symbol table as a stack of frames](img/semantic-scopes.svg)
 
 One `frame` = one open structural unit (the main program, or a procedure/function currently
 being checked). `push_scope`/`pop_scope` enter and leave one; `lookup` walks the frame list

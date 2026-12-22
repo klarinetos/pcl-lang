@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 520" width="1120" height="520" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>The symbol table: a stack of frames</title>
+  <desc>Three nested units, main program, outer and inner, each pushing a frame with a variable table and a label table. Variable lookup walks from the innermost frame outward; a goto only consults the innermost frame's label table.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .h { font-size: 15px; font-weight: 600; fill: #1f2937; }
+    .t { font-size: 13px; fill: #374151; }
+    .s { font-size: 12px; fill: #6b7280; }
+    .m { font-family: Consolas, Menlo, monospace; font-size: 13px; fill: #111827; }
+    .code { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+    .f0 { fill: #eef2f7; stroke: #6b7280; stroke-width: 1.5; }
+    .f1 { fill: #e4ecf8; stroke: #5a7dc4; stroke-width: 1.5; }
+    .f2 { fill: #d3e1f7; stroke: #3b65c4; stroke-width: 2.5; }
+    .look { stroke: #2f9e5a; stroke-width: 2.5; fill: none; marker-end: url(#g); }
+    .fail { stroke: #c0392b; stroke-width: 2.5; fill: none; marker-end: url(#r); }
+  </style>
+  <defs>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f9e5a"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="1120" height="520"/>
+
+  <text class="h" x="30" y="34">Source (schematic)</text>
+  <rect class="code" x="30" y="48" width="330" height="436" rx="8"/>
+  <g class="m">
+    <text x="46" y="76">program p;</text>
+    <text x="46" y="100">var x : integer;</text>
+    <text x="46" y="124">procedure outer;</text>
+    <text x="62" y="148">var y : integer;</text>
+    <text x="62" y="172">label done;</text>
+    <text x="62" y="196">procedure inner;</text>
+    <text x="78" y="220">var z : integer;</text>
+    <text x="62" y="244">begin</text>
+    <text x="78" y="268">z := x + y;</text>
+    <text x="78" y="292">goto done</text>
+    <text x="62" y="316">end;</text>
+    <text x="46" y="340">begin ... end;</text>
+    <text x="46" y="364">begin ... end.</text>
+  </g>
+  <text class="s" x="46" y="400">`inner` is being checked, so its frame is on top.</text>
+  <text class="s" x="46" y="420">`x`, `y` live further down the stack.</text>
+  <text class="s" x="46" y="440">`done` is declared in `outer`, not in `inner`.</text>
+
+  <text class="h" x="420" y="34">Symtab.t = frame list ref (top of stack first)</text>
+
+  <rect class="f2" x="420" y="56" width="400" height="104" rx="10"/>
+  <text class="h" x="436" y="82">frame: inner  (top)</text>
+  <text class="m" x="436" y="108">vars   { z }</text>
+  <text class="m" x="436" y="132">labels { }</text>
+
+  <rect class="f1" x="420" y="190" width="400" height="104" rx="10"/>
+  <text class="h" x="436" y="216">frame: outer</text>
+  <text class="m" x="436" y="242">vars   { y, inner }</text>
+  <text class="m" x="436" y="266">labels { done }</text>
+
+  <rect class="f0" x="420" y="324" width="400" height="104" rx="10"/>
+  <text class="h" x="436" y="350">frame: main program  (bottom)</text>
+  <text class="m" x="436" y="376">vars   { x, outer }</text>
+  <text class="m" x="436" y="400">labels { }</text>
+
+
+  <path class="look" d="M824,108 C900,108 900,376 826,376"/>
+  <text class="t" x="900" y="236" style="fill:#2f9e5a;font-weight:600">lookup x</text>
+  <text class="s" x="900" y="254">inner, outer, main: found</text>
+  <text class="s" x="900" y="270">in the 3rd frame, so shadowing</text>
+  <text class="s" x="900" y="286">falls out of the search order</text>
+
+  <text class="t" x="420" y="460" style="fill:#c0392b;font-weight:600">goto done  checks only the top frame's label table (empty)</text>
+  <text class="s" x="420" y="480">SPEC 6: a goto may not leave its own unit, so no outward walk for labels.</text>
+  <text class="s" x="420" y="500">Result: "goto references undeclared label", though `done` exists one frame down.</text>
+</svg>

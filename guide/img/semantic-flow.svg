@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Where semantic analysis sits</title>
+  <desc>The AST from the parser goes into Semantic.check_program, which uses Symtab and runs three kinds of checks. All errors are collected; with none the program continues to code generation, otherwise errors are printed sorted by line and the compiler exits 1.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .h { font-size: 15px; font-weight: 600; fill: #1f2937; }
+    .t { font-size: 13px; fill: #374151; }
+    .s { font-size: 12px; fill: #6b7280; }
+    .m { font-family: Consolas, Menlo, monospace; font-size: 13px; fill: #111827; }
+    .in { fill: #e7f6ec; stroke: #2f9e5a; stroke-width: 1.5; }
+    .main { fill: #fff7e6; stroke: #d98e04; stroke-width: 1.5; }
+    .chk { fill: #ffffff; stroke: #d98e04; stroke-width: 1.2; }
+    .tab { fill: #e8f0fe; stroke: #3b6fd4; stroke-width: 1.5; }
+    .okb { fill: #e7f6ec; stroke: #2f9e5a; stroke-width: 1.5; }
+    .errb { fill: #fdecea; stroke: #c0392b; stroke-width: 1.5; }
+    .arrow { stroke: #374151; stroke-width: 2; fill: none; marker-end: url(#a); }
+    .two { stroke: #3b6fd4; stroke-width: 2; fill: none; marker-end: url(#b); marker-start: url(#b); }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+    <marker id="b" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3b6fd4"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="960" height="420"/>
+
+  <rect class="in" x="30" y="150" width="130" height="70" rx="10"/>
+  <text class="h" x="95" y="180" text-anchor="middle">AST</text>
+  <text class="s" x="95" y="200" text-anchor="middle">from the parser</text>
+
+  <path class="arrow" d="M164,185 L214,185"/>
+
+  <rect class="main" x="220" y="40" width="440" height="340" rx="12"/>
+  <text class="h" x="240" y="68">Semantic.check_program  (src/semantic.ml)</text>
+  <text class="s" x="240" y="86">single pass, source order, keeps going after an error</text>
+
+  <rect class="chk" x="240" y="104" width="400" height="74" rx="8"/>
+  <text class="h" x="254" y="128">Types (SPEC 3)</text>
+  <text class="t" x="254" y="148">well_formed / is_complete, positive array sizes,</text>
+  <text class="t" x="254" y="166">no by-value array parameters</text>
+
+  <rect class="chk" x="240" y="190" width="400" height="74" rx="8"/>
+  <text class="h" x="254" y="214">Expressions and statements (SPEC 5)</text>
+  <text class="t" x="254" y="234">type_of_expr returns Typ t or Nil; assignment, calls,</text>
+  <text class="t" x="254" y="252">conditions, @ needs an l-value, return, new/dispose</text>
+
+  <rect class="chk" x="240" y="276" width="400" height="86" rx="8"/>
+  <text class="h" x="254" y="300">Declarations (SPEC 4, 6)</text>
+  <text class="t" x="254" y="320">duplicates, forward completed with matching signature,</text>
+  <text class="t" x="254" y="338">labels declared once and defined once,</text>
+  <text class="t" x="254" y="356">goto only inside its own unit</text>
+
+  <rect class="tab" x="720" y="60" width="210" height="100" rx="10"/>
+  <text class="h" x="825" y="90" text-anchor="middle">Symtab (src/symtab.ml)</text>
+  <text class="s" x="825" y="112" text-anchor="middle">stack of frames, each with</text>
+  <text class="s" x="825" y="130" text-anchor="middle">a vars table and a labels table</text>
+  <text class="s" x="825" y="148" text-anchor="middle">push_scope / pop_scope / lookup</text>
+  <path class="two" d="M664,150 L716,120"/>
+
+  <path class="arrow" d="M664,240 L720,240"/>
+
+  <rect class="okb" x="720" y="190" width="210" height="56" rx="10"/>
+  <text class="h" x="825" y="214" text-anchor="middle">No errors</text>
+  <text class="s" x="825" y="233" text-anchor="middle">continue to TAC / codegen</text>
+
+  <rect class="errb" x="720" y="276" width="210" height="86" rx="10"/>
+  <text class="h" x="825" y="300" text-anchor="middle">Errors collected</text>
+  <text class="s" x="825" y="320" text-anchor="middle">file: line N: message</text>
+  <text class="s" x="825" y="338" text-anchor="middle">sorted by line, exit code 1</text>
+  <text class="s" x="825" y="354" text-anchor="middle">nothing reaches codegen</text>
+  <path class="arrow" d="M664,300 L716,310"/>
+</svg>

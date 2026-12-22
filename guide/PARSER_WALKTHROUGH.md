@@ -15,6 +15,8 @@ then add 2." The parser's job is to consume that token stream according to PCL's
 structure, so later phases can walk the tree instead of re-deriving it from tokens every
 time.
 
+![Tokens go through the parser and come out as an AST](img/parser-pipeline.svg)
+
 ## Files involved
 
 - **`src/ast.ml`** — plain OCaml type definitions for the tree: `typ`, `expr`, `stmt`,
@@ -56,6 +58,8 @@ more than one structurally different way — and that the precedence/associativi
 declarations tell `ocamlyacc` which grouping to prefer, and in which direction to associate
 when the same operator repeats (`a - b - c` — left-to-right, i.e. `(a - b) - c`, matching
 `%left`).
+
+![Precedence ladder and the dangling else](img/parser-precedence.svg)
 
 The declarations are listed **lowest to highest** precedence — each successive line binds
 tighter than the one above it:
