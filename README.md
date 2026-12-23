@@ -109,6 +109,8 @@ pclc -o name hello.pcl    # name the executable
 pclc -O hello.pcl         # accepted, but no optimizations are implemented yet
 pclc -i < hello.pcl       # print intermediate code to stdout
 pclc -f < hello.pcl       # print assembly to stdout
+pclc --ast-svg tree.svg hello.pcl      # draw the syntax tree as an SVG, no compiling
+pclc --scope-svg scopes.svg hello.pcl  # draw the scopes, with any semantic errors
 ```
 
 By default `pclc` compiles for the machine it runs on. `--windows` and `--arm64-linux` build a

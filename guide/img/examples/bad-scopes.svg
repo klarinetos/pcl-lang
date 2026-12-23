@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 812 435" width="812" height="435">
+  <title>Scopes: program bad (each box is one symbol-table frame)</title>
+  <style>
+    .bg { fill: #ffffff; }
+    text { font-family: Consolas, Menlo, monospace; font-size: 13px; fill: #111827; }
+    .b { font-weight: 700; }
+    .tag { fill: #6b7280; font-size: 11px; }
+    .title { font-family: Segoe UI, Helvetica, Arial, sans-serif; font-size: 16px; font-weight: 600; }
+    .note { font-family: Segoe UI, Helvetica, Arial, sans-serif; font-size: 13px; fill: #374151; }
+    .edge { stroke: #9ca3af; stroke-width: 1.5; fill: none; }
+  </style>
+  <rect class="bg" width="812" height="435"/>
+  <text class="title" x="24" y="34">Scopes: program bad (each box is one symbol-table frame)</text>
+  <rect x="24" y="48" width="764" height="123" rx="8" fill="#fdecea" stroke="#c0392b" stroke-width="1.5"/>
+  <text class="note" x="38" y="70">Semantic analysis: 4 errors</text>
+  <text class="note" x="38" y="89">  line 3: label 'l' is declared but never defined</text>
+  <text class="note" x="38" y="108">  line 4: goto references undeclared label 'l' (a label is only visible in its own structural unit)</text>
+  <text class="note" x="38" y="127">  line 4: undefined identifier 'y'</text>
+  <text class="note" x="38" y="146">  line 5: right-hand side is not assignment-compatible with the left-hand side</text>
+  <path class="edge" d="M406.1,332.0 C406.1,352.0 406.1,358.0 406.1,378.0"/>
+  <rect x="344.4" y="185.0" width="123.4" height="147.0" rx="7" fill="#fff7e6" stroke="#d98e04" stroke-width="1.5"/>
+  <text class="b" x="355.4" y="207.0">program bad</text>
+  <text x="355.4" y="226.0">vars:</text>
+  <text x="355.4" y="245.0">  x : integer</text>
+  <text x="355.4" y="264.0">labels:</text>
+  <text x="355.4" y="283.0">  l</text>
+  <text x="355.4" y="302.0">subprograms:</text>
+  <text x="355.4" y="321.0">  p</text>
+  <rect x="344.4" y="378.0" width="123.4" height="33.0" rx="7" fill="#fff7e6" stroke="#d98e04" stroke-width="1.5"/>
+  <text class="b" x="355.4" y="400.0">procedure p()</text>
+</svg>

@@ -19,7 +19,7 @@ PARSER_ML = $(SRCDIR)/parser.ml
 PARSER_MLI = $(SRCDIR)/parser.mli
 
 # Object files
-OBJS = $(SRCDIR)/ast.cmx $(SRCDIR)/parser.cmx $(SRCDIR)/lexer.cmx $(SRCDIR)/symtab.cmx $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx $(SRCDIR)/codegen_arm64.cmx $(SRCDIR)/host.cmx $(SRCDIR)/main.cmx
+OBJS = $(SRCDIR)/ast.cmx $(SRCDIR)/parser.cmx $(SRCDIR)/lexer.cmx $(SRCDIR)/symtab.cmx $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx $(SRCDIR)/codegen_arm64.cmx $(SRCDIR)/host.cmx $(SRCDIR)/svgdump.cmx $(SRCDIR)/main.cmx
 PARSER_CMI = $(SRCDIR)/parser.cmi
 AST_CMI = $(SRCDIR)/ast.cmi
 
@@ -74,7 +74,10 @@ $(LEXER_ML): $(LEXER) $(PARSER_MLI)
 $(PARSER_ML) $(PARSER_MLI): $(PARSER)
 	$(OCAMLYACC) -v -b $(SRCDIR)/parser $<
 
-$(SRCDIR)/main.cmx: $(SRCDIR)/main.ml $(PARSER_CMI) $(AST_CMI) $(LEXER_ML) $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx $(SRCDIR)/codegen_arm64.cmx $(SRCDIR)/host.cmx
+$(SRCDIR)/main.cmx: $(SRCDIR)/main.ml $(PARSER_CMI) $(AST_CMI) $(LEXER_ML) $(SRCDIR)/semantic.cmx $(SRCDIR)/tac.cmx $(SRCDIR)/codegen.cmx $(SRCDIR)/codegen_arm64.cmx $(SRCDIR)/host.cmx $(SRCDIR)/svgdump.cmx
+	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
+
+$(SRCDIR)/svgdump.cmx: $(SRCDIR)/svgdump.ml $(AST_CMI)
 	$(OCAMLOPT) $(FLAGS) -c -I $(SRCDIR) -o $@ $<
 
 $(SRCDIR)/symtab.cmx: $(SRCDIR)/symtab.ml $(AST_CMI)

@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3564 664" width="3564" height="664">
+  <title>Syntax tree: program solve</title>
+  <style>
+    .bg { fill: #ffffff; }
+    text { font-family: Consolas, Menlo, monospace; font-size: 13px; fill: #111827; }
+    .b { font-weight: 700; }
+    .tag { fill: #6b7280; font-size: 11px; }
+    .title { font-family: Segoe UI, Helvetica, Arial, sans-serif; font-size: 16px; font-weight: 600; }
+    .note { font-family: Segoe UI, Helvetica, Arial, sans-serif; font-size: 13px; fill: #374151; }
+    .edge { stroke: #9ca3af; stroke-width: 1.5; fill: none; }
+  </style>
+  <rect class="bg" width="3564" height="664"/>
+  <text class="title" x="24" y="34">Syntax tree: program solve</text>
+  <path class="edge" d="M1527.7,87.0 C1527.7,107.0 148.1,113.0 148.1,133.0"/>
+  <path class="edge" d="M1527.7,87.0 C1527.7,107.0 1159.8,113.0 1159.8,133.0"/>
+  <path class="edge" d="M1159.8,166.0 C1159.8,186.0 745.9,192.0 745.9,212.0"/>
+  <path class="edge" d="M745.9,245.0 C745.9,265.0 745.9,271.0 745.9,291.0"/>
+  <path class="edge" d="M745.9,324.0 C745.9,344.0 371.4,350.0 371.4,370.0"/>
+  <path class="edge" d="M371.4,403.0 C371.4,423.0 371.4,429.0 371.4,449.0"/>
+  <path class="edge" d="M745.9,324.0 C745.9,344.0 555.7,350.0 555.7,370.0"/>
+  <path class="edge" d="M555.7,403.0 C555.7,423.0 555.7,429.0 555.7,449.0"/>
+  <path class="edge" d="M745.9,324.0 C745.9,344.0 743.9,350.0 743.9,370.0"/>
+  <path class="edge" d="M743.9,403.0 C743.9,423.0 743.9,429.0 743.9,449.0"/>
+  <path class="edge" d="M745.9,324.0 C745.9,344.0 932.1,350.0 932.1,370.0"/>
+  <path class="edge" d="M932.1,403.0 C932.1,423.0 932.1,429.0 932.1,449.0"/>
+  <path class="edge" d="M745.9,324.0 C745.9,344.0 1120.3,350.0 1120.3,370.0"/>
+  <path class="edge" d="M1120.3,403.0 C1120.3,423.0 1120.3,429.0 1120.3,449.0"/>
+  <path class="edge" d="M1159.8,166.0 C1159.8,186.0 1573.8,192.0 1573.8,212.0"/>
+  <path class="edge" d="M1573.8,245.0 C1573.8,265.0 1573.8,271.0 1573.8,291.0"/>
+  <path class="edge" d="M1573.8,324.0 C1573.8,344.0 1289.2,350.0 1289.2,370.0"/>
+  <path class="edge" d="M1289.2,403.0 C1289.2,423.0 1253.9,429.0 1253.9,449.0"/>
+  <path class="edge" d="M1289.2,403.0 C1289.2,423.0 1324.4,429.0 1324.4,449.0"/>
+  <path class="edge" d="M1573.8,324.0 C1573.8,344.0 1858.5,350.0 1858.5,370.0"/>
+  <path class="edge" d="M1858.5,403.0 C1858.5,423.0 1556.4,429.0 1556.4,449.0"/>
+  <path class="edge" d="M1556.4,482.0 C1556.4,502.0 1398.8,508.0 1398.8,528.0"/>
+  <path class="edge" d="M1556.4,482.0 C1556.4,502.0 1497.3,508.0 1497.3,528.0"/>
+  <path class="edge" d="M1556.4,482.0 C1556.4,502.0 1595.8,508.0 1595.8,528.0"/>
+  <path class="edge" d="M1556.4,482.0 C1556.4,502.0 1714.0,508.0 1714.0,528.0"/>
+  <path class="edge" d="M1714.0,561.0 C1714.0,581.0 1678.7,587.0 1678.7,607.0"/>
+  <path class="edge" d="M1714.0,561.0 C1714.0,581.0 1749.2,587.0 1749.2,607.0"/>
+  <path class="edge" d="M1858.5,403.0 C1858.5,423.0 1867.0,429.0 1867.0,449.0"/>
+  <path class="edge" d="M1867.0,482.0 C1867.0,502.0 1823.6,508.0 1823.6,528.0"/>
+  <path class="edge" d="M1867.0,482.0 C1867.0,502.0 1910.4,508.0 1910.4,528.0"/>
+  <path class="edge" d="M1858.5,403.0 C1858.5,423.0 2160.6,429.0 2160.6,449.0"/>
+  <path class="edge" d="M2160.6,482.0 C2160.6,502.0 2008.9,508.0 2008.9,528.0"/>
+  <path class="edge" d="M2160.6,482.0 C2160.6,502.0 2107.4,508.0 2107.4,528.0"/>
+  <path class="edge" d="M2160.6,482.0 C2160.6,502.0 2194.2,508.0 2194.2,528.0"/>
+  <path class="edge" d="M2160.6,482.0 C2160.6,502.0 2312.4,508.0 2312.4,528.0"/>
+  <path class="edge" d="M2312.4,561.0 C2312.4,581.0 2277.1,587.0 2277.1,607.0"/>
+  <path class="edge" d="M2312.4,561.0 C2312.4,581.0 2347.6,587.0 2347.6,607.0"/>
+  <path class="edge" d="M1527.7,87.0 C1527.7,107.0 2907.4,113.0 2907.4,133.0"/>
+  <path class="edge" d="M2907.4,166.0 C2907.4,186.0 2492.2,192.0 2492.2,212.0"/>
+  <path class="edge" d="M2492.2,245.0 C2492.2,265.0 2492.2,271.0 2492.2,291.0"/>
+  <path class="edge" d="M2907.4,166.0 C2907.4,186.0 2749.1,192.0 2749.1,212.0"/>
+  <path class="edge" d="M2749.1,245.0 C2749.1,265.0 2676.5,271.0 2676.5,291.0"/>
+  <path class="edge" d="M2749.1,245.0 C2749.1,265.0 2821.8,271.0 2821.8,291.0"/>
+  <path class="edge" d="M2907.4,166.0 C2907.4,186.0 3010.0,192.0 3010.0,212.0"/>
+  <path class="edge" d="M3010.0,245.0 C3010.0,265.0 3010.0,271.0 3010.0,291.0"/>
+  <path class="edge" d="M2907.4,166.0 C2907.4,186.0 3322.5,192.0 3322.5,212.0"/>
+  <path class="edge" d="M3322.5,245.0 C3322.5,265.0 3167.0,271.0 3167.0,291.0"/>
+  <path class="edge" d="M3322.5,245.0 C3322.5,265.0 3257.7,271.0 3257.7,291.0"/>
+  <path class="edge" d="M3322.5,245.0 C3322.5,265.0 3356.2,271.0 3356.2,291.0"/>
+  <path class="edge" d="M3322.5,245.0 C3322.5,265.0 3478.1,271.0 3478.1,291.0"/>
+  <rect x="1466.0" y="54.0" width="123.4" height="33.0" rx="7" fill="#fff7e6" stroke="#d98e04" stroke-width="1.5"/>
+  <text class="b" x="1477.0" y="76.0">program solve</text>
+  <rect x="24.0" y="133.0" width="248.2" height="33.0" rx="7" fill="#e8f0fe" stroke="#3b6fd4" stroke-width="1.5"/>
+  <text x="35.0" y="155.0">var numberOfRings : integer<tspan class="tag" dx="6">3</tspan></text>
+  <rect x="832.9" y="133.0" width="653.8" height="33.0" rx="7" fill="#e8f0fe" stroke="#3b6fd4" stroke-width="1.5"/>
+  <text x="843.9" y="155.0">procedure hanoi(var source, target, auxiliary : array of char; rings : integer)<tspan class="tag" dx="6">5</tspan></text>
+  <rect x="532.1" y="212.0" width="427.6" height="33.0" rx="7" fill="#e8f0fe" stroke="#3b6fd4" stroke-width="1.5"/>
+  <text x="543.1" y="234.0">procedure move(var source, target : array of char)<tspan class="tag" dx="6">7</tspan></text>
+  <rect x="695.9" y="291.0" width="100.0" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="706.9" y="313.0">begin..end</text>
+  <rect x="290.2" y="370.0" width="162.4" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="301.2" y="392.0">call writeString<tspan class="tag" dx="6">9</tspan></text>
+  <rect x="313.6" y="449.0" width="115.6" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="324.6" y="471.0">&quot;Move from &quot;</text>
+  <rect x="470.6" y="370.0" width="170.2" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="481.6" y="392.0">call writeString<tspan class="tag" dx="6">10</tspan></text>
+  <rect x="521.3" y="449.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="532.3" y="471.0">source</text>
+  <rect x="658.8" y="370.0" width="170.2" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="669.8" y="392.0">call writeString<tspan class="tag" dx="6">11</tspan></text>
+  <rect x="709.5" y="449.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="720.5" y="471.0">&quot; to &quot;</text>
+  <rect x="847.0" y="370.0" width="170.2" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="858.0" y="392.0">call writeString<tspan class="tag" dx="6">12</tspan></text>
+  <rect x="897.7" y="449.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="908.7" y="471.0">target</text>
+  <rect x="1035.2" y="370.0" width="170.2" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="1046.2" y="392.0">call writeString<tspan class="tag" dx="6">13</tspan></text>
+  <rect x="1089.8" y="449.0" width="61.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1100.8" y="471.0">&quot;.\n&quot;</text>
+  <rect x="1523.8" y="212.0" width="100.0" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="1534.8" y="234.0">begin..end</text>
+  <rect x="1543.3" y="291.0" width="61.0" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="1554.3" y="313.0">if<tspan class="tag" dx="6">17</tspan></text>
+  <rect x="1267.2" y="370.0" width="44.0" height="33.0" rx="7" fill="#f3e8fd" stroke="#8e44ad" stroke-width="1.5"/>
+  <text x="1278.2" y="392.0">&gt;=</text>
+  <rect x="1223.4" y="449.0" width="61.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1234.4" y="471.0">rings</text>
+  <rect x="1302.4" y="449.0" width="44.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1313.4" y="471.0">1</text>
+  <rect x="1796.8" y="370.0" width="123.4" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="1807.8" y="392.0">begin..end<tspan class="tag" dx="6">18</tspan></text>
+  <rect x="1494.7" y="449.0" width="123.4" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="1505.7" y="471.0">call hanoi<tspan class="tag" dx="6">19</tspan></text>
+  <rect x="1364.4" y="528.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1375.4" y="550.0">source</text>
+  <rect x="1451.2" y="528.0" width="92.2" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1462.2" y="550.0">auxiliary</text>
+  <rect x="1561.4" y="528.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1572.4" y="550.0">target</text>
+  <rect x="1692.0" y="528.0" width="44.0" height="33.0" rx="7" fill="#f3e8fd" stroke="#8e44ad" stroke-width="1.5"/>
+  <text x="1703.0" y="550.0">-</text>
+  <rect x="1648.2" y="607.0" width="61.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1659.2" y="629.0">rings</text>
+  <rect x="1727.2" y="607.0" width="44.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1738.2" y="629.0">1</text>
+  <rect x="1809.2" y="449.0" width="115.6" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="1820.2" y="471.0">call move<tspan class="tag" dx="6">20</tspan></text>
+  <rect x="1789.2" y="528.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1800.2" y="550.0">source</text>
+  <rect x="1876.0" y="528.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1887.0" y="550.0">target</text>
+  <rect x="2098.9" y="449.0" width="123.4" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="2109.9" y="471.0">call hanoi<tspan class="tag" dx="6">21</tspan></text>
+  <rect x="1962.8" y="528.0" width="92.2" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="1973.8" y="550.0">auxiliary</text>
+  <rect x="2073.0" y="528.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="2084.0" y="550.0">target</text>
+  <rect x="2159.8" y="528.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="2170.8" y="550.0">source</text>
+  <rect x="2290.4" y="528.0" width="44.0" height="33.0" rx="7" fill="#f3e8fd" stroke="#8e44ad" stroke-width="1.5"/>
+  <text x="2301.4" y="550.0">-</text>
+  <rect x="2246.6" y="607.0" width="61.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="2257.6" y="629.0">rings</text>
+  <rect x="2325.6" y="607.0" width="44.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="2336.6" y="629.0">1</text>
+  <rect x="2857.4" y="133.0" width="100.0" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="2868.4" y="155.0">begin..end</text>
+  <rect x="2407.1" y="212.0" width="170.2" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="2418.1" y="234.0">call writeString<tspan class="tag" dx="6">26</tspan></text>
+  <rect x="2387.6" y="291.0" width="209.2" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="2398.6" y="313.0">&quot;Please, give the numb~&quot;</text>
+  <rect x="2718.6" y="212.0" width="61.0" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="2729.6" y="234.0">:=<tspan class="tag" dx="6">27</tspan></text>
+  <rect x="2614.8" y="291.0" width="123.4" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="2625.8" y="313.0">numberOfRings</text>
+  <rect x="2756.2" y="291.0" width="131.2" height="33.0" rx="7" fill="#f3e8fd" stroke="#8e44ad" stroke-width="1.5"/>
+  <text x="2767.2" y="313.0">readInteger( )</text>
+  <rect x="2924.9" y="212.0" width="170.2" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="2935.9" y="234.0">call writeString<tspan class="tag" dx="6">28</tspan></text>
+  <rect x="2905.4" y="291.0" width="209.2" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="2916.4" y="313.0">&quot;\nHere is the solutio~&quot;</text>
+  <rect x="3260.8" y="212.0" width="123.4" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="3271.8" y="234.0">call hanoi<tspan class="tag" dx="6">29</tspan></text>
+  <rect x="3132.6" y="291.0" width="68.8" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="3143.6" y="313.0">&quot;left&quot;</text>
+  <rect x="3219.4" y="291.0" width="76.6" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="3230.4" y="313.0">&quot;right&quot;</text>
+  <rect x="3314.0" y="291.0" width="84.4" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="3325.0" y="313.0">&quot;middle&quot;</text>
+  <rect x="3416.4" y="291.0" width="123.4" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="3427.4" y="313.0">numberOfRings</text>
+</svg>

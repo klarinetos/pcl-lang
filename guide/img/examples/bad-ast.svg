@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 672 427" width="672" height="427">
+  <title>Syntax tree: program bad</title>
+  <style>
+    .bg { fill: #ffffff; }
+    text { font-family: Consolas, Menlo, monospace; font-size: 13px; fill: #111827; }
+    .b { font-weight: 700; }
+    .tag { fill: #6b7280; font-size: 11px; }
+    .title { font-family: Segoe UI, Helvetica, Arial, sans-serif; font-size: 16px; font-weight: 600; }
+    .note { font-family: Segoe UI, Helvetica, Arial, sans-serif; font-size: 13px; fill: #374151; }
+    .edge { stroke: #9ca3af; stroke-width: 1.5; fill: none; }
+  </style>
+  <rect class="bg" width="672" height="427"/>
+  <text class="title" x="24" y="34">Syntax tree: program bad</text>
+  <path class="edge" d="M344.9,87.0 C344.9,107.0 101.3,113.0 101.3,133.0"/>
+  <path class="edge" d="M344.9,87.0 C344.9,107.0 242.7,113.0 242.7,133.0"/>
+  <path class="edge" d="M344.9,87.0 C344.9,107.0 405.6,113.0 405.6,133.0"/>
+  <path class="edge" d="M405.6,166.0 C405.6,186.0 405.6,192.0 405.6,212.0"/>
+  <path class="edge" d="M405.6,245.0 C405.6,265.0 349.0,271.0 349.0,291.0"/>
+  <path class="edge" d="M405.6,245.0 C405.6,265.0 462.2,271.0 462.2,291.0"/>
+  <path class="edge" d="M462.2,324.0 C462.2,344.0 431.2,350.0 431.2,370.0"/>
+  <path class="edge" d="M462.2,324.0 C462.2,344.0 493.2,350.0 493.2,370.0"/>
+  <path class="edge" d="M344.9,87.0 C344.9,107.0 588.5,113.0 588.5,133.0"/>
+  <path class="edge" d="M588.5,166.0 C588.5,186.0 588.5,192.0 588.5,212.0"/>
+  <path class="edge" d="M588.5,245.0 C588.5,265.0 555.2,271.0 555.2,291.0"/>
+  <path class="edge" d="M588.5,245.0 C588.5,265.0 621.8,271.0 621.8,291.0"/>
+  <rect x="291.0" y="54.0" width="107.8" height="33.0" rx="7" fill="#fff7e6" stroke="#d98e04" stroke-width="1.5"/>
+  <text class="b" x="302.0" y="76.0">program bad</text>
+  <rect x="24.0" y="133.0" width="154.6" height="33.0" rx="7" fill="#e8f0fe" stroke="#3b6fd4" stroke-width="1.5"/>
+  <text x="35.0" y="155.0">var x : integer<tspan class="tag" dx="6">2</tspan></text>
+  <rect x="196.6" y="133.0" width="92.2" height="33.0" rx="7" fill="#e8f0fe" stroke="#3b6fd4" stroke-width="1.5"/>
+  <text x="207.6" y="155.0">label l<tspan class="tag" dx="6">3</tspan></text>
+  <rect x="336.1" y="133.0" width="139.0" height="33.0" rx="7" fill="#e8f0fe" stroke="#3b6fd4" stroke-width="1.5"/>
+  <text x="347.1" y="155.0">procedure p()<tspan class="tag" dx="6">4</tspan></text>
+  <rect x="355.6" y="212.0" width="100.0" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="366.6" y="234.0">begin..end</text>
+  <rect x="306.8" y="291.0" width="84.4" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="317.8" y="313.0">goto l<tspan class="tag" dx="6">4</tspan></text>
+  <rect x="435.6" y="291.0" width="53.2" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="446.6" y="313.0">:=<tspan class="tag" dx="6">4</tspan></text>
+  <rect x="409.2" y="370.0" width="44.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="420.2" y="392.0">y</text>
+  <rect x="471.2" y="370.0" width="44.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="482.2" y="392.0">1</text>
+  <rect x="538.5" y="133.0" width="100.0" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="549.5" y="155.0">begin..end</text>
+  <rect x="561.9" y="212.0" width="53.2" height="33.0" rx="7" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text x="572.9" y="234.0">:=<tspan class="tag" dx="6">5</tspan></text>
+  <rect x="533.2" y="291.0" width="44.0" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="544.2" y="313.0">x</text>
+  <rect x="595.2" y="291.0" width="53.2" height="33.0" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="606.2" y="313.0">true</text>
+</svg>

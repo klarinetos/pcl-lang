@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 686 590" width="686" height="590">
+  <title>Scopes: program solve (each box is one symbol-table frame)</title>
+  <style>
+    .bg { fill: #ffffff; }
+    text { font-family: Consolas, Menlo, monospace; font-size: 13px; fill: #111827; }
+    .b { font-weight: 700; }
+    .tag { fill: #6b7280; font-size: 11px; }
+    .title { font-family: Segoe UI, Helvetica, Arial, sans-serif; font-size: 16px; font-weight: 600; }
+    .note { font-family: Segoe UI, Helvetica, Arial, sans-serif; font-size: 13px; fill: #374151; }
+    .edge { stroke: #9ca3af; stroke-width: 1.5; fill: none; }
+  </style>
+  <rect class="bg" width="686" height="590"/>
+  <text class="title" x="24" y="34">Scopes: program solve (each box is one symbol-table frame)</text>
+  <rect x="24" y="48" width="638" height="47" rx="8" fill="#e7f6ec" stroke="#2f9e5a" stroke-width="1.5"/>
+  <text class="note" x="38" y="70">Semantic analysis: no errors</text>
+  <path class="edge" d="M343.1,218.0 C343.1,238.0 343.1,244.0 343.1,264.0"/>
+  <path class="edge" d="M343.1,430.0 C343.1,450.0 343.1,456.0 343.1,476.0"/>
+  <rect x="234.6" y="109.0" width="217.0" height="109.0" rx="7" fill="#fff7e6" stroke="#d98e04" stroke-width="1.5"/>
+  <text class="b" x="245.6" y="131.0">program solve</text>
+  <text x="245.6" y="150.0">vars:</text>
+  <text x="245.6" y="169.0">  numberOfRings : integer</text>
+  <text x="245.6" y="188.0">subprograms:</text>
+  <text x="245.6" y="207.0">  hanoi</text>
+  <rect x="24.0" y="264.0" width="638.2" height="166.0" rx="7" fill="#fff7e6" stroke="#d98e04" stroke-width="1.5"/>
+  <text class="b" x="35.0" y="286.0">procedure hanoi(var source, target, auxiliary : array of char; rings : integer)</text>
+  <text x="35.0" y="305.0">params:</text>
+  <text x="35.0" y="324.0">  source : array of char (var)</text>
+  <text x="35.0" y="343.0">  target : array of char (var)</text>
+  <text x="35.0" y="362.0">  auxiliary : array of char (var)</text>
+  <text x="35.0" y="381.0">  rings : integer (value)</text>
+  <text x="35.0" y="400.0">subprograms:</text>
+  <text x="35.0" y="419.0">  move</text>
+  <rect x="137.1" y="476.0" width="412.0" height="90.0" rx="7" fill="#fff7e6" stroke="#d98e04" stroke-width="1.5"/>
+  <text class="b" x="148.1" y="498.0">procedure move(var source, target : array of char)</text>
+  <text x="148.1" y="517.0">params:</text>
+  <text x="148.1" y="536.0">  source : array of char (var)</text>
+  <text x="148.1" y="555.0">  target : array of char (var)</text>
+</svg>

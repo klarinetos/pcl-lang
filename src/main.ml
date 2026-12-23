@@ -22,14 +22,22 @@ let target = ref host
 
 let usage =
   "usage: pclc [target] [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [target] -f < file.pcl\n\
+   pclc [--ast-svg out.svg] [--scope-svg out.svg] [file.pcl]   (draw the syntax tree / scopes, no compiling)\n\
    target: --windows, --mac, --mac-intel or --arm64-linux (default: the machine pclc was built on)"
 
 let die fmt = Printf.ksprintf (fun s -> prerr_endline ("pclc: " ^ s); exit 1) fmt
 
-type options = { mutable intermediate : bool; mutable final : bool; mutable output : string; mutable file : string option }
+type options = {
+  mutable intermediate : bool;
+  mutable final : bool;
+  mutable output : string;
+  mutable file : string option;
+  mutable ast_svg : string;
+  mutable scope_svg : string;
+}
 
 let parse_args () =
-  let o = { intermediate = false; final = false; output = ""; file = None } in
+  let o = { intermediate = false; final = false; output = ""; file = None; ast_svg = ""; scope_svg = "" } in
   let rec go = function
     | [] -> o
     | "-i" :: rest -> o.intermediate <- true; go rest
@@ -40,6 +48,8 @@ let parse_args () =
     | "--mac-intel" :: rest -> target := Intel_mac; go rest
     | "--arm64-linux" :: rest -> target := Arm_linux; go rest
     | "-o" :: f :: rest -> o.output <- f; go rest
+    | "--ast-svg" :: f :: rest -> o.ast_svg <- f; go rest
+    | "--scope-svg" :: f :: rest -> o.scope_svg <- f; go rest
     | a :: rest when a <> "" && a.[0] <> '-' && o.file = None -> o.file <- Some a; go rest
     | _ -> die "%s" usage
   in
@@ -100,9 +110,30 @@ let link asm output =
   let cmd = Filename.quote_command gcc ([ "-o"; output; asm; runtime; "-lm" ] @ extra) in
   if Sys.command cmd <> 0 then die "assembling/linking failed"
 
+(* --ast-svg / --scope-svg: parse only, draw, write. The scope picture also
+   runs semantic analysis but shows its errors in the picture instead of
+   stopping. *)
+let dump_svg o =
+  let label, ic =
+    match o.file with
+    | Some f -> (f, try open_in f with Sys_error msg -> die "%s" msg)
+    | None -> ("stdin", stdin)
+  in
+  let ast =
+    try Parser.program Lexer.token (Lexing.from_channel ic) with
+    | Lexer.Lex_error msg -> die "%s: %s" label msg
+    | Parsing.Parse_error -> die "%s: line %d: syntax error" label (Lexer.current_line ())
+  in
+  if o.ast_svg <> "" then write o.ast_svg (Svgdump.ast_svg ast);
+  if o.scope_svg <> "" then begin
+    let errors = List.map (fun (e : Semantic.error) -> (e.line, e.msg)) (Semantic.check_program ast) in
+    write o.scope_svg (Svgdump.scopes_svg ast errors)
+  end
+
 let () =
   let o = parse_args () in
-  if o.intermediate then Tac.print_quads (fst (front_end "stdin" stdin))
+  if o.ast_svg <> "" || o.scope_svg <> "" then dump_svg o
+  else if o.intermediate then Tac.print_quads (fst (front_end "stdin" stdin))
   else if o.final then print_string (final_code "stdin" (front_end "stdin" stdin))
   else
     match o.file with
