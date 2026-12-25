@@ -3,6 +3,10 @@
    No register allocation: every variable and temporary lives in memory,
    and each quadruple loads its operands, computes, and stores.
 
+   The quadruples are the course book's (see tac.ml). An operand "[x]" is
+   reached through the address held in x, "{x}" is the address of x, and a
+   string constant gets its own storage in .data each time it appears.
+
    Calls between PCL units use our own convention: arguments are pushed
    left to right (8 bytes each), then the static link (the frame pointer
    of the callee's enclosing unit), then `call`. So inside a unit:
@@ -45,9 +49,10 @@ let label l = Printf.bprintf out "%s:\n" l
 let asm_name s = String.map (fun c -> if c = '$' then '.' else c) s
 let unit_label u = if u.level = 0 then "main" else "u_" ^ asm_name u.id
 
-let jump_label fr l =
-  if l.[0] = '$' then Printf.sprintf "%s%d__%s" (local ()) fr.index (String.sub l 1 (String.length l - 1))
-  else Printf.sprintf "%s%d_u_%s" (local ()) fr.index l
+(* A jump to quadruple n lands on a label of that number. *)
+let target n = Printf.sprintf "%s%d" (local ()) n
+let user_label fr l = Printf.sprintf "%s%d_u_%s" (local ()) fr.index l
+let ret_label fr = Printf.sprintf "%s%d_ret" (local ()) fr.index
 
 let size_of = function
   | TArray (None, _) -> raise (Not_supported "copying an array of unknown size")
@@ -67,7 +72,11 @@ let real_const (f : float) =
 
 (* --- Operands ------------------------------------------------------------- *)
 
-let is_literal (op : string) = match op.[0] with '0' .. '9' | '\'' -> true | _ -> false
+(* A string constant gets a fresh object in .data. *)
+let new_string s =
+  let k = List.length !strings in
+  strings := (k, s) :: !strings;
+  k
 
 let param_index u name =
   let rec go i = function
@@ -78,16 +87,11 @@ let param_index u name =
   go 0 u.params
 
 let type_of fr (op : string) : typ =
-  match op.[0] with
-  | '$' -> Hashtbl.find fr.u.temps op
-  | '\'' -> TChar
-  | '0' .. '9' -> if String.contains op '.' || String.contains op 'e' then TReal else TInteger
-  | _ when op = "result" -> Option.get fr.u.ret
-  | _ -> (
-      let owner = Hashtbl.find fr.u.visible op in
-      match param_index owner op with
+  operand_type ~temps:fr.u.temps ~ret:fr.u.ret op ~name_type:(fun name ->
+      let owner = Hashtbl.find fr.u.visible name in
+      match param_index owner name with
       | Some (_, _, t) -> t
-      | None -> List.assoc op owner.locals)
+      | None -> List.assoc name owner.locals)
 
 (* Put into [reg] the frame pointer of the enclosing unit at [level]. *)
 let frame_of fr level reg =
@@ -98,8 +102,6 @@ let frame_of fr level reg =
       ins "mov" (Printf.sprintf "%s, qword ptr [%s+16]" reg reg)
     done
   end
-
-let strings_of_unit : (string, int) Hashtbl.t = Hashtbl.create 16
 
 (* A unit's local variables, at fixed offsets below its frame pointer - a
    nested unit uses the same function to reach them. *)
@@ -113,50 +115,53 @@ let local_offsets (u : unit_info) : (string * int) list =
   in
   offs
 
-(* Put into [reg] the address of the storage named [name]. *)
-let addr_of fr (name : string) (reg : string) =
+(* Put into [reg] the address of the object [name] denotes: a variable, a
+   temporary, "$$", a string constant, or "[p]" (the address p holds). *)
+let rec addr_of fr (name : string) (reg : string) =
   let frame_slot off = ins "lea" (Printf.sprintf "%s, [rbp-%d]" reg off) in
-  if name.[0] = '$' then
-    match Hashtbl.find_opt strings_of_unit name with
-    | Some k -> ins "lea" (Printf.sprintf "%s, [rip+%sS%d]" reg (local ()) k)
-    | None -> frame_slot (Hashtbl.find fr.offsets name)
-  else if name = "result" then frame_slot (Hashtbl.find fr.offsets name)
-  else
-    let owner = Hashtbl.find fr.u.visible name in
-    let param = param_index owner name in
-    if owner.level = 0 && param = None then
-      ins "lea" (Printf.sprintf "%s, [rip+%s]" reg (symbol ("g_" ^ name)))
-    else
-      let base =
-        if owner.level = fr.u.level then "rbp"
-        else (frame_of fr owner.level "r10"; "r10")
-      in
-      match param with
-      | Some (i, by_ref, _) ->
-          let off = 24 + 8 * (List.length owner.params - 1 - i) in
-          ins (if by_ref then "mov" else "lea")
-            (Printf.sprintf "%s, %s[%s+%d]" reg (if by_ref then "qword ptr " else "") base off)
-      | None ->
-          if owner.level = fr.u.level then frame_slot (Hashtbl.find fr.offsets name)
-          else
-            (* an enclosing unit's local: its offset in that unit's frame *)
-            ins "lea" (Printf.sprintf "%s, [%s-%d]" reg base (List.assoc name (local_offsets owner)))
+  match name.[0] with
+  | '[' -> load fr (inner name) reg
+  | '"' ->
+      let k = new_string (Scanf.sscanf name "%S" Fun.id) in
+      ins "lea" (Printf.sprintf "%s, [rip+%sS%d]" reg (local ()) k)
+  | '$' -> frame_slot (Hashtbl.find fr.offsets name)
+  | _ ->
+      let owner = Hashtbl.find fr.u.visible name in
+      let param = param_index owner name in
+      if owner.level = 0 && param = None then
+        ins "lea" (Printf.sprintf "%s, [rip+%s]" reg (symbol ("g_" ^ name)))
+      else
+        let base =
+          if owner.level = fr.u.level then "rbp"
+          else (frame_of fr owner.level "r10"; "r10")
+        in
+        match param with
+        | Some (i, by_ref, _) ->
+            let off = 24 + 8 * (List.length owner.params - 1 - i) in
+            ins (if by_ref then "mov" else "lea")
+              (Printf.sprintf "%s, %s[%s+%d]" reg (if by_ref then "qword ptr " else "") base off)
+        | None ->
+            if owner.level = fr.u.level then frame_slot (Hashtbl.find fr.offsets name)
+            else
+              (* an enclosing unit's local: its offset in that unit's frame *)
+              ins "lea" (Printf.sprintf "%s, [%s-%d]" reg base (List.assoc name (local_offsets owner)))
 
 (* Load an integer, char, boolean or pointer into a 64-bit register. *)
-let load fr (op : string) (reg : string) =
-  if is_literal op then
-    if op.[0] = '\'' then ins "mov" (Printf.sprintf "%s, %d" reg (Char.code (Scanf.sscanf op "%C" Fun.id)))
-    else ins "mov" (reg ^ ", " ^ op)
-  else begin
-    addr_of fr op "r11";
-    if size_of (type_of fr op) = 1 then ins "movzx" (reg ^ ", byte ptr [r11]")
-    else ins "mov" (reg ^ ", qword ptr [r11]")
-  end
+and load fr (op : string) (reg : string) =
+  match const_int op with
+  | Some v -> ins "mov" (reg ^ ", " ^ Int64.to_string v)
+  | None ->
+      if op.[0] = '{' then addr_of fr (inner op) reg
+      else begin
+        addr_of fr op "r11";
+        if size_of (type_of fr op) = 1 then ins "movzx" (reg ^ ", byte ptr [r11]")
+        else ins "mov" (reg ^ ", qword ptr [r11]")
+      end
 
 (* Load a number into an xmm register, converting an integer (clobbers rax). *)
 let load_real fr (op : string) (xmm : string) =
   if type_of fr op = TReal then
-    if is_literal op then ins "movsd" (xmm ^ ", " ^ real_const (float_of_string op))
+    if is_real_literal op then ins "movsd" (xmm ^ ", " ^ real_const (float_of_string op))
     else begin
       addr_of fr op "r11";
       ins "movsd" (xmm ^ ", qword ptr [r11]")
@@ -224,14 +229,24 @@ let call fr units (name : string) (args : typ list) (res : string option) =
 
 (* --- One quadruple -------------------------------------------------------- *)
 
-let quad fr units (pushed : typ list ref) (q : quad) =
+(* Parameters a unit takes: how many `par` quadruples (RET aside) belong to a call. *)
+let arity units name =
+  match Hashtbl.find_opt units name with
+  | Some (u : unit_info) -> List.length u.params
+  | None -> List.length (flat_params (List.find (fun h -> h.hname = name) stdlib_sigs))
+
+(* [pushed]: types of the arguments pushed so far. [ret_to]: where the next
+   call leaves its result (set by `par, t, RET, -`). *)
+let quad fr units (pushed : typ list ref) (ret_to : string option ref) (q : quad) =
   let a1 () = Option.get q.a1 and a2 () = Option.get q.a2 and res () = Option.get q.res in
   let copy_array src_into_rsi size =
     src_into_rsi ();
     ins "mov" (Printf.sprintf "rcx, %d" size);
     ins0 "rep movsb"
   in
+  let goto () = target (int_of_string (res ())) in
   match q.op with
+  | "unit" | "endu" -> ()
   | ":=" -> (
       match type_of fr (res ()) with
       | TReal -> load_real fr (a1 ()) "xmm0"; store_real fr (res ())
@@ -244,7 +259,7 @@ let quad fr units (pushed : typ list ref) (q : quad) =
       load_real fr (a2 ()) "xmm1";
       ins (match q.op with "+" -> "addsd" | "-" -> "subsd" | "*" -> "mulsd" | _ -> "divsd") "xmm0, xmm1";
       store_real fr (res ())
-  | "+" | "-" | "*" | "div" | "mod" ->
+  | "+" | "-" | "*" | "/" | "%" ->
       load fr (a1 ()) "rax";
       load fr (a2 ()) "rcx";
       (match q.op with
@@ -254,15 +269,7 @@ let quad fr units (pushed : typ list ref) (q : quad) =
       | op ->
           ins0 "cqo";
           ins "idiv" "rcx";
-          if op = "mod" then ins "mov" "rax, rdx");
-      store fr (res ())
-  | "uminus" ->
-      if type_of fr (res ()) = TReal then begin
-        load_real fr (a1 ()) "xmm0";
-        ins "movq" "rax, xmm0";
-        ins "btc" "rax, 63"
-      end
-      else (load fr (a1 ()) "rax"; ins "neg" "rax");
+          if op = "%" then ins "mov" "rax, rdx");
       store fr (res ())
   | "=" | "<>" | "<" | "<=" | ">" | ">=" ->
       let real = type_of fr (a1 ()) = TReal || type_of fr (a2 ()) = TReal in
@@ -285,61 +292,53 @@ let quad fr units (pushed : typ list ref) (q : quad) =
         | ">" -> if real then "ja" else "jg"
         | _ -> if real then "jae" else "jge"
       in
-      ins j (jump_label fr (res ()))
-  | "jump" -> ins "jmp" (jump_label fr (res ()))
-  | "label" -> label (jump_label fr (res ()))
-  | "addr" -> addr_of fr (a1 ()) "rax"; store fr (res ())
+      ins j (goto ())
+  | "ifb" ->
+      load fr (a1 ()) "rax";
+      ins "test" "rax, rax";
+      ins "jne" (goto ())
+  | "jump" -> ins "jmp" (goto ())
+  | "label" -> label (user_label fr (res ()))
+  | "jumpl" -> ins "jmp" (user_label fr (res ()))
+  | "ret" -> ins "jmp" (ret_label fr)
   | "array" ->
       let elem =
         match type_of fr (a1 ()) with
         | TArray (_, e) -> addr_of fr (a1 ()) "rax"; e
-        | TPointer (TArray (_, e)) -> load fr (a1 ()) "rax"; e
         | _ -> failwith "internal error: 'array' on a non-array"
       in
       load fr (a2 ()) "rcx";
       ins "imul" (Printf.sprintf "rcx, rcx, %d" (size_of elem));
       ins "add" "rax, rcx";
       store fr (res ())
-  | "=*" ->
-      let t = type_of fr (res ()) in
-      (match t with TArray _ -> raise (Not_supported "copying an array element that is an array") | _ -> ());
-      load fr (a1 ()) "rax";
-      if size_of t = 1 then ins "movzx" "rax, byte ptr [rax]" else ins "mov" "rax, qword ptr [rax]";
-      store fr (res ())
-  | "*=" -> (
-      match type_of fr (a1 ()) with
-      | TPointer TReal ->
-          load_real fr (a2 ()) "xmm0";
-          load fr (a1 ()) "rax";
-          ins "movsd" "qword ptr [rax], xmm0"
-      | TPointer (TArray _ as t) ->
-          load fr (a1 ()) "rdi";
-          copy_array (fun () -> addr_of fr (a2 ()) "rsi") (size_of t)
-      | TPointer t ->
-          load fr (a2 ()) "rcx";
-          load fr (a1 ()) "rax";
-          ins "mov" (if size_of t = 1 then "byte ptr [rax], cl" else "qword ptr [rax], rcx")
-      | _ -> failwith "internal error: '*=' through a non-pointer")
-  | "data" -> () (* the string is emitted in .data; see gen_unit *)
-  | "par" ->
-      let t =
-        if a2 () = "CV" && type_of fr (a1 ()) = TReal then begin
-          load_real fr (a1 ()) "xmm0";
-          ins "movq" "rax, xmm0";
-          TReal
-        end
-        else (load fr (a1 ()) "rax"; type_of fr (a1 ()))
-      in
-      ins "push" "rax";
-      pushed := t :: !pushed
+  | "par" -> (
+      match a2 () with
+      | "V" ->
+          let t =
+            if type_of fr (a1 ()) = TReal then begin
+              load_real fr (a1 ()) "xmm0";
+              ins "movq" "rax, xmm0";
+              TReal
+            end
+            else (load fr (a1 ()) "rax"; type_of fr (a1 ()))
+          in
+          ins "push" "rax";
+          pushed := t :: !pushed
+      | "R" ->
+          addr_of fr (a1 ()) "rax";
+          ins "push" "rax";
+          pushed := TPointer (type_of fr (a1 ())) :: !pushed
+      | _ -> ret_to := Some (a1 ()))
   | "call" ->
       (* A call takes only its own arguments: in f(a, g(b)), a is still pushed. *)
       let rec take n acc rest =
         if n = 0 then (acc, rest) else take (n - 1) (List.hd rest :: acc) (List.tl rest)
       in
-      let args, rest = take (int_of_string (a2 ())) [] !pushed in
+      let args, rest = take (arity units (res ())) [] !pushed in
       pushed := rest;
-      call fr units (a1 ()) args q.res
+      let r = !ret_to in
+      ret_to := None;
+      call fr units (res ()) args r
   | "new" ->
       ins "mov" (arg_reg 0 ^ ", " ^ a1 ());
       c_call "pcl_new";
@@ -356,16 +355,7 @@ let quad fr units (pushed : typ list ref) (q : quad) =
 
 (* --- Units ---------------------------------------------------------------- *)
 
-let gen_unit units index (u : unit_info) (quads : quad list) =
-  Hashtbl.reset strings_of_unit;
-  List.iter
-    (fun q ->
-      if q.op = "data" then begin
-        let k = List.length !strings in
-        strings := (k, Scanf.sscanf (Option.get q.a1) "%S" Fun.id) :: !strings;
-        Hashtbl.replace strings_of_unit (Option.get q.res) k
-      end)
-    quads;
+let gen_unit units targets index (u : unit_info) (quads : (int * quad) list) =
   (* Locals first, at the offsets nested units expect (local_offsets),
      then the result, then the temporaries. *)
   let offsets = Hashtbl.create 32 in
@@ -379,10 +369,10 @@ let gen_unit units index (u : unit_info) (quads : quad list) =
     used := !used + align8 (sizeof t);
     Hashtbl.replace offsets name !used
   in
-  Option.iter (slot "result") u.ret;
+  Option.iter (slot "$$") u.ret;
   Hashtbl.fold (fun n t acc -> (n, t) :: acc) u.temps []
   |> List.sort compare
-  |> List.iter (fun (n, t) -> if not (Hashtbl.mem strings_of_unit n) then slot n t);
+  |> List.iter (fun (n, t) -> slot n t);
   let fr = { u; index; offsets; size = (!used + 15) / 16 * 16 } in
   label (symbol (unit_label u));
   ins "push" "rbp";
@@ -406,8 +396,13 @@ let gen_unit units index (u : unit_info) (quads : quad list) =
       ins "mov" "qword ptr [rbp-24], rdi"
     end
   end;
-  let pushed = ref [] in
-  List.iter (quad fr units pushed) quads;
+  let pushed = ref [] and ret_to = ref None in
+  List.iter
+    (fun (n, q) ->
+      if Hashtbl.mem targets n then label (target n);
+      quad fr units pushed ret_to q)
+    quads;
+  label (ret_label fr);
   if u.level = 0 then begin
     ins "mov" "rbx, qword ptr [rbp-8]";
     if !windows then begin
@@ -417,28 +412,12 @@ let gen_unit units index (u : unit_info) (quads : quad list) =
     ins "xor" "eax, eax"
   end
   else if u.ret <> None then begin
-    addr_of fr "result" "r11";
+    addr_of fr "$$" "r11";
     if size_of (Option.get u.ret) = 1 then ins "movzx" "rax, byte ptr [r11]"
     else ins "mov" "rax, qword ptr [r11]"
   end;
   ins0 "leave";
   ins0 "ret"
-
-(* The flat quadruple list nests inner units inside outer ones; give each
-   its own list. *)
-let split (quads : quad list) : (string * quad list) list =
-  let rec go stack finished = function
-    | [] -> finished
-    | q :: rest -> (
-        match q.op, stack with
-        | "begin_block", _ -> go ((Option.get q.res, ref []) :: stack) finished rest
-        | "end_block", (id, body) :: outer -> go outer ((id, List.rev !body) :: finished) rest
-        | _, (_, body) :: _ ->
-            body := q :: !body;
-            go stack finished rest
-        | _ -> failwith "internal error: quadruple outside any unit")
-  in
-  go [] [] quads
 
 let generate (quads : quad list) (infos : unit_info list) : string =
   Buffer.clear out;
@@ -449,7 +428,8 @@ let generate (quads : quad list) (infos : unit_info list) : string =
   ins0 ".intel_syntax noprefix";
   ins0 ".text";
   ins ".globl" (symbol "main");
-  List.iteri (fun i (id, body) -> gen_unit units i (Hashtbl.find units id) body) (split quads);
+  let targets = jump_targets quads in
+  List.iteri (fun i (id, body) -> gen_unit units targets i (Hashtbl.find units id) body) (split quads);
   ins0 ".data";
   List.iter
     (fun (k, s) ->

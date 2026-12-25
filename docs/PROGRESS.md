@@ -196,13 +196,15 @@ was hand-traced instruction-by-instruction against its source (not just "it prod
 see `guide/TAC_WALKTHROUGH.md` for the full trace of each file plus synthetic tests for
 `new`/`dispose`/`@`/`^` and `label`/`goto` (none of the 6 canonical files use pointers at all).
 
-SPEC.md §9 only fixes the outer printf-quadruple format, explicitly deferring the actual
-opcode set to "the book and the lectures," which this repo doesn't have access to - the
-opcode mnemonics used here (`addr`, `array`, `=*`, `*=`, `par`, `begin_block`/`end_block`,
-etc.) are this project's own choice, modeled on the classic Aho/Sethi/Ullman quadruple scheme,
-**not confirmed against the actual course slides**. Flagging this the same way the `-f`/`.asm`
-CLI caveat and the `mean.pcl` PDF discrepancy were already flagged, rather than claiming false
-confidence - see `guide/TAC_WALKTHROUGH.md`'s opcode table and its top section for detail.
+**December 2026: the quadruples are the course book's.** The first version used our own
+opcodes (`begin_block`, `addr`, `=*`, `*=`, `par x, CV|REF`, symbolic `$L3` jump targets), which
+were never checked against the course. `src/tac.ml` now emits the notation of the book and the
+lectures (SPEC.md §9): `unit`/`endu`, numeric jump targets, `[x]`/`{x}`, `par x, V|R|RET`,
+`$$`, `ifb`, `ret`, `jumpl`. Both backends read it directly. `new`/`dispose` and unary minus
+have no quadruple in the book; see SPEC.md §9. As a side effect, copying an array that is an
+element of another array now works. `make test`: 77 passed, 1 known difference (and 42/42
+programs on ARM64 under qemu); the new `test/extra/quad_shapes.pcl` covers nested array
+copies, `new`/`dispose`, `goto`, unary minus and short-circuit booleans. `guide/BOOK_QUADS_WALKTHROUGH.md` explains the change.
 
 One design question resolved while implementing, not asked of the user because it turned out
 to have a clean answer rather than an open one: whether codegen would need its own type-

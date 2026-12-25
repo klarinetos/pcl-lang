@@ -1,0 +1,45 @@
+program shapes;
+var a : array [3] of array [2] of integer;
+    b : array [2] of integer;
+    p : ^integer;
+    x : real;
+    i : integer;
+    ok : boolean;
+label done;
+
+function twice (n : integer) : integer;
+begin
+  result := n * 2
+end;
+
+procedure inc (var n : integer);
+begin
+  n := n + 1
+end;
+
+begin
+  b[0] := 7; b[1] := 8;
+  a[1] := b;
+  writeInteger(a[1][1]); writeString("\n");
+  a[2] := a[1];
+  b := a[2];
+  writeInteger(a[2][0] + b[1]); writeString("\n");
+  x := -2.5;
+  x := -x;
+  writeReal(x); writeString("\n");
+  i := 5;
+  inc(i);
+  inc(a[0][0]);
+  writeInteger(twice(i) + a[0][0]); writeString("\n");
+  new p;
+  p^ := 41;
+  inc(p^);
+  writeInteger(p^); writeString("\n");
+  dispose p;
+  ok := (i > 3) and not (i = 7) or (i = 6);
+  writeBoolean(ok); writeString("\n");
+  if p = nil then writeString("nil\n");
+  goto done;
+  writeString("skipped\n");
+  done: writeString("end\n")
+end.

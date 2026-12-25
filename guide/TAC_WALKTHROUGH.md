@@ -1,5 +1,10 @@
 # Intermediate Code (TAC) Walkthrough
 
+> **Out of date.** This describes the first version of the quadruples (`begin_block`, `addr`,
+> `=*`, `*=`, `CV`/`REF`, symbolic labels). Since December 2026 they are the course book's
+> notation; see `guide/BOOK_QUADS_WALKTHROUGH.md`. The ideas below (jumping code, the side
+> table, temporaries) still apply.
+
 Explainer for Phase 4 (`src/tac.ml`), built on the `codegen` branch. Same deal as the other
 walkthroughs — a one-time reference for understanding the code, not part of Claude's working
 context, and not kept in sync automatically if the code changes later.

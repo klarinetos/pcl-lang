@@ -1,5 +1,9 @@
 # Final Code Generation Walkthrough (-O0)
 
+> **Note.** The quadruple opcodes mentioned here (`addr`, `=*`, `*=`, `begin_block`, ...) are the
+> first version. The backends now read the course book's notation; see
+> `guide/BOOK_QUADS_WALKTHROUGH.md` for what changed in them.
+
 Explainer for Phase 6: `codegen-o0` (Linux), then the Windows and ARM branches built on it. A one-time reference, not kept in sync.
 
 ## Files

@@ -429,6 +429,27 @@ The **generated executable** must also return 0 on successful execution — veri
 **Intermediate code (TAC) format**: quadruples formatted equivalently to
 `printf("%d: %s, %s, %s, %s\n", ...)`.
 
+The PDF says the quadruples have "the form proposed in the book and in the lectures". The
+book is N. S. Papaspyrou and E. S. Skordalakis, *Μεταγλωττιστές* (Symmetria, 2002); the
+notation below follows it and the slides of Papaspyrou and Sagonas (the "Γλώσσα τετράδων"
+chapter of `courses.softlab.ntua.gr/compilers/2012a/slides.pdf` and the quadruples lab,
+`.../2016a/Labs/quads.pdf`). `pclc` numbers quadruples from 1.
+
+- Operands: constants (`true`, `nil`, numbers, `'c'`, `"string"`), names, temporaries `$1`,
+  `$2`, ..., the function result `$$`, `[x]` (the object whose address is in `x`) and `{x}` (the
+  address of `x`).
+- `unit, p, -, -` / `endu, p, -, -`: start / end of unit `p`. Units are contiguous and a nested
+  unit comes before the unit that declares it.
+- `:=, x, -, z`; `op, x, y, z` with op in `+ - * / %` (`/` on integers is `div`);
+  `array, x, y, z` (z is the address of `x[y]`).
+- `op, x, y, n` with op in `= <> < <= > >=` jumps to quadruple `n`; `ifb, x, -, n` jumps if
+  boolean `x` is true; `jump, -, -, n`.
+- `label, -, -, l` / `jumpl, -, -, l`: a user label and a `goto`.
+- `par, x, V|R|RET, -` passes `x` by value, by reference, or names where a function's result
+  goes; `call, -, -, p`; `ret, -, -, -`.
+- The book has nothing for `new` and `dispose` (`pclc` adds `new`, `newarr`, `dispose`,
+  `disposearr`) or for unary minus (`pclc` writes `-, 0, x, z`).
+
 **Final assembly format**: tab-indented, following:
 ```
 label:<TAB>instr<TAB>arg1, arg2
