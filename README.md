@@ -106,7 +106,7 @@ Options:
 
 ```bash
 pclc -o name hello.pcl    # name the executable
-pclc -O hello.pcl         # accepted, but no optimizations are implemented yet
+pclc -O2 hello.pcl        # optimize the intermediate code first (-O1 is lighter, plain -O is -O2)
 pclc -i < hello.pcl       # print intermediate code to stdout
 pclc -f < hello.pcl       # print assembly to stdout
 ```
@@ -120,7 +120,9 @@ fails. More example programs are in [test/](test/).
 
 ## Limitations
 
-- No optimizations.
+- Optimization (`-O1`, `-O2`) works on the intermediate code only: folding, propagation,
+  common subexpressions and cleaner jumps. The generated assembly still keeps every value in
+  memory, so programs run about as fast as without it.
 - No runtime checks: an out-of-range array index or a `nil` dereference is not detected.
 - `writeReal` prints in C's `%g` format.
 

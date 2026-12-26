@@ -1,0 +1,63 @@
+program optcases;
+var a, b, i, s : integer;
+    r : real;
+    p : ^integer;
+    v : array [5] of integer;
+    c : boolean;
+label skip;
+
+procedure alias (var x, y : integer);
+begin
+  x := 1;
+  y := 2;
+  writeInteger(x); writeString("\n")
+end;
+
+function sq (n : integer) : integer;
+begin
+  result := n * n
+end;
+
+procedure bump (k : integer);
+begin
+  a := a + k
+end;
+
+begin
+  a := 2 + 3 * 4;
+  writeInteger(a); writeString("\n");
+  b := a; a := 5;
+  writeInteger(b + a); writeString("\n");
+  alias(a, a);
+  p := @a; b := a; p^ := 9;
+  writeInteger(b + a); writeString("\n");
+  a := 1; bump(100); a := a + a;
+  writeInteger(a); writeString("\n");
+  i := 0;
+  while i < 5 do begin v[i] := i * i; i := i + 1 end;
+  i := 2; s := v[i]; v[i] := 100; s := s + v[i];
+  writeInteger(s); writeString("\n");
+  v[1] := v[2] + v[2];
+  writeInteger(v[1]); writeString("\n");
+  a := 7 div 2; b := 7 mod 2;
+  writeInteger(a * 10 + b); writeString("\n");
+  a := 0 - 7;
+  writeInteger(a div 2); writeString("\n");
+  writeInteger(a mod 3); writeString("\n");
+  r := 3; r := r / 2;
+  writeReal(r); writeString("\n");
+  if 1 < 2 then writeString("yes\n") else writeString("no\n");
+  if false then writeString("bad\n");
+  c := (2 > 1) and (a < 0);
+  writeBoolean(c); writeString("\n");
+  writeInteger(sq(3) + sq(4)); writeString("\n");
+  s := 0; i := 0;
+  while i < 5 do begin s := s + i; i := i + 1 end;
+  writeInteger(s); writeString("\n");
+  s := 4;
+  i := s * 1 + 0; b := s * 0;
+  writeInteger(i + b); writeString("\n");
+  goto skip;
+  writeString("skipped\n");
+  skip: writeString("end\n")
+end.

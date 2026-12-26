@@ -34,7 +34,7 @@ trap 'rm -rf "$WORK"' EXIT
 if command -v cygpath > /dev/null; then
   WORK=$(cygpath -m "$WORK")
 fi
-export ROOT WORK
+export ROOT WORK PCLC_OPT
 
 # Where symlinks are unsupported, git checks them out as files holding the path.
 resolve() {
@@ -55,7 +55,7 @@ run_one() {
   name=$(basename "$base")
   dir=$(mktemp -d "$WORK/XXXXXX")
   cp "$(resolve "$src")" "$dir/$name.pcl"
-  if ! timeout 60 "$ROOT/pclc" -o "$dir/a.exe" "$dir/$name.pcl" > "$dir/log" 2>&1; then
+  if ! timeout 60 "$ROOT/pclc" $PCLC_OPT -o "$dir/a.exe" "$dir/$name.pcl" > "$dir/log" 2>&1; then
     echo "FAIL $src (does not compile: $(head -1 "$dir/log" | sed 's|.*/||'))"
     return
   fi

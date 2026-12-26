@@ -264,7 +264,14 @@ Generate Three-Address Code (TAC) from the validated AST.
 
 ## Phase 5: Code Optimization (0.5 units - Bonus)
 
-**Status:** Not started
+**Status:** First version on branch `optimize`: `src/opt.ml`, run by `-O1` / `-O2` (plain `-O` is `-O2`) on the
+quadruples before the backend, so `-i` and `.imm` show the optimized code. -O1: constant folding
+(integers), constant/copy propagation within a basic block, unused temporaries, jump clean-up
+(jump to jump, jump to next, unreachable code, condition+jump inversion). -O2 adds local common
+subexpressions and x+0 / x*1 / x*0. Verified: `make test` at -O0, -O1 and -O2 (78 passed, 0 failed,
+1 known difference each), ARM64 under qemu at -O2 (44 passed), assembly for Windows and both Macs.
+The 44 test programs shrink from 9485 quadruples to 9196 (-O1) and 9155 (-O2). Real speed-ups need
+the backends to keep values in registers, which is not done. See `guide/OPTIMIZER_WALKTHROUGH.md`.
 
 **Description:**
 Optimize intermediate code for better performance.
@@ -379,5 +386,5 @@ licenses and sources) and a build attestation. Homebrew: `klarinetos/homebrew-ta
 **Blockers:** None currently.
 
 **Next Steps:**
-1. Phase 5: optimizations under `-O`.
+1. Phase 5: register allocation in the backends (the quadruple-level pass is done); loop optimizations.
 2. Remaining gaps in `guide/CODEGEN_WALKTHROUGH.md` (runtime checks, some array copies).

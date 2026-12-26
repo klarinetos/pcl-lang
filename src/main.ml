@@ -1,6 +1,7 @@
 (* pclc driver (docs/SPEC.md §9): parse, semantic-check, generate the
    intermediate code, then the x86-64 assembly, then link with the runtime
-   library. -O is accepted but does nothing yet. --windows produces a
+   library. -O0/-O1/-O2 (plain -O is -O2) optimize the
+   intermediate code first (opt.ml). --windows produces a
    Windows program instead, using the mingw-w64 cross-compiler. --mac
    targets Apple Silicon (run pclc on the Mac itself); --arm64-linux
    cross-compiles for ARM Linux, mainly to test the ARM backend. *)
@@ -20,8 +21,11 @@ let host =
 
 let target = ref host
 
+(* -O0 (default), -O1, -O2; plain -O means -O2. *)
+let opt_level = ref 0
+
 let usage =
-  "usage: pclc [target] [-O] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [target] -f < file.pcl\n\
+  "usage: pclc [target] [-O0|-O1|-O2] [-o file] <file.pcl>  |  pclc -i < file.pcl  |  pclc [target] -f < file.pcl\n\
    target: --windows, --mac, --mac-intel or --arm64-linux (default: the machine pclc was built on)"
 
 let die fmt = Printf.ksprintf (fun s -> prerr_endline ("pclc: " ^ s); exit 1) fmt
@@ -34,7 +38,10 @@ let parse_args () =
     | [] -> o
     | "-i" :: rest -> o.intermediate <- true; go rest
     | "-f" :: rest -> o.final <- true; go rest
-    | "-O" :: rest -> go rest
+    | "-O" :: rest -> opt_level := 2; go rest
+    | "-O0" :: rest -> opt_level := 0; go rest
+    | "-O1" :: rest -> opt_level := 1; go rest
+    | "-O2" :: rest -> opt_level := 2; go rest
     | "--windows" :: rest -> target := Windows; go rest
     | "--mac" :: rest -> target := Arm_mac; go rest
     | "--mac-intel" :: rest -> target := Intel_mac; go rest
@@ -50,7 +57,7 @@ let front_end (label : string) (ic : in_channel) =
   try
     let ast = Parser.program Lexer.token (Lexing.from_channel ic) in
     match Semantic.check_program ast with
-    | [] -> Tac.generate_full ast
+    | [] -> Opt.optimize ~level:!opt_level (Tac.generate_full ast)
     | errors ->
         List.sort (fun a b -> compare a.Semantic.line b.Semantic.line) errors
         |> List.iter (fun (e : Semantic.error) -> Printf.eprintf "%s: line %d: %s\n" label e.line e.msg);
