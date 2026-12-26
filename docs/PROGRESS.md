@@ -264,7 +264,7 @@ Generate Three-Address Code (TAC) from the validated AST.
 
 ## Phase 5: Code Optimization (0.5 units - Bonus)
 
-**Status:** First version on branch `optimize`: `src/opt.ml`, run by `-O1` / `-O2` (plain `-O` is `-O2`) on the
+**Status:** First version on branch `optimize`: `src/opt.ml`, run by `-O1` / `-O2` (default `-O0`; plain `-O` is `-O1`, as in gcc) on the
 quadruples before the backend, so `-i` and `.imm` show the optimized code. -O1: constant folding
 (integers), constant/copy propagation within a basic block, unused temporaries, jump clean-up
 (jump to jump, jump to next, unreachable code, condition+jump inversion). -O2 adds local common

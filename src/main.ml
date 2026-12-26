@@ -1,6 +1,6 @@
 (* pclc driver (docs/SPEC.md §9): parse, semantic-check, generate the
    intermediate code, then the x86-64 assembly, then link with the runtime
-   library. -O0/-O1/-O2 (plain -O is -O2) optimize the
+   library. -O0 (default), -O1 and -O2 (plain -O is -O1, as in gcc) optimize the
    intermediate code first (opt.ml). --windows produces a
    Windows program instead, using the mingw-w64 cross-compiler. --mac
    targets Apple Silicon (run pclc on the Mac itself); --arm64-linux
@@ -21,7 +21,7 @@ let host =
 
 let target = ref host
 
-(* -O0 (default), -O1, -O2; plain -O means -O2. *)
+(* -O0 (default), -O1, -O2; plain -O means -O1, as in gcc. *)
 let opt_level = ref 0
 
 let usage =
@@ -38,7 +38,7 @@ let parse_args () =
     | [] -> o
     | "-i" :: rest -> o.intermediate <- true; go rest
     | "-f" :: rest -> o.final <- true; go rest
-    | "-O" :: rest -> opt_level := 2; go rest
+    | "-O" :: rest -> opt_level := 1; go rest
     | "-O0" :: rest -> opt_level := 0; go rest
     | "-O1" :: rest -> opt_level := 1; go rest
     | "-O2" :: rest -> opt_level := 2; go rest

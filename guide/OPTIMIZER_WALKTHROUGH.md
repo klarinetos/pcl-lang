@@ -11,8 +11,8 @@ x86-64, ARM64, Windows and macOS backends all get the same improved input withou
 | Flag | What runs |
 |---|---|
 | `-O0` (default) | nothing |
-| `-O1` | constant folding, constant and copy propagation, unused-temporary removal, jump clean-up |
-| `-O2`, and plain `-O` | all of `-O1`, plus common subexpressions and algebraic identities |
+| `-O1`, and plain `-O` (as in gcc) | constant folding, constant and copy propagation, unused-temporary removal, jump clean-up |
+| `-O2` | all of `-O1`, plus common subexpressions and algebraic identities |
 
 Run the tests through an optimizer level with `PCLC_OPT=-O2 make test`.
 

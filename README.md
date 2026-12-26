@@ -106,7 +106,7 @@ Options:
 
 ```bash
 pclc -o name hello.pcl    # name the executable
-pclc -O2 hello.pcl        # optimize the intermediate code first (-O1 is lighter, plain -O is -O2)
+pclc -O2 hello.pcl        # optimize the intermediate code first (default -O0; plain -O is -O1, as in gcc)
 pclc -i < hello.pcl       # print intermediate code to stdout
 pclc -f < hello.pcl       # print assembly to stdout
 ```
